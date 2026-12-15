@@ -715,6 +715,7 @@
             <td data-label="Stay Status"><strong style="color: var(--text-high);">${escapeHTML(stayStatus)}</strong></td>
             <td data-label="Actions">
               <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">Pay</button>
+              ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success); margin-left: 6px;" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
               ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success); margin-left: 6px;" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
               ${stayStatus === 'Checked-In' ? `<button class="action-btn" type="button" style="border-color: var(--text-muted); color: var(--text-muted); margin-left: 6px;" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-Out">Check-Out</button>` : ''}
               ${isUnread ? `<button class="action-btn" type="button" style="border-color: var(--color-brand-orange); color: var(--color-brand-orange); margin-left: 6px;" data-booking-read-id="${escapeHTML(booking.id)}">Mark Read</button>` : ''}
@@ -725,6 +726,15 @@
     }
 
     document.getElementById('bookings-table-body').addEventListener('click', event => {
+      const reverseCheckOutButton = event.target.closest('button[data-booking-reverse-checkout-id]');
+      if (reverseCheckOutButton) {
+        reverseCheckOut(
+          reverseCheckOutButton.dataset.bookingReverseCheckoutId,
+          reverseCheckOutButton.dataset.roomNumber
+        );
+        return;
+      }
+
       const button = event.target.closest('button[data-booking-payment-id]');
       if (button) {
         togglePaymentStatus(
@@ -813,6 +823,55 @@
       }
 
       await Promise.all([fetchBookings(), fetchRooms()]);
+    }
+
+    async function reverseCheckOut(bookingId, roomNumber) {
+      if (!confirm('Undo check-out and mark this booking as Checked-In?')) return;
+
+      const assignedRoomNumber = String(roomNumber || '').trim();
+      let bookingUpdated = false;
+      try {
+        const { error: bookingError } = await _supabase
+          .from('bookings')
+          .update({ stay_status: 'Checked-In' })
+          .eq('id', bookingId);
+
+        if (bookingError) {
+          console.error('Unable to reverse check-out for booking:', bookingError);
+          alert(`Unable to update booking: ${bookingError.message}`);
+          return;
+        }
+        bookingUpdated = true;
+
+        if (assignedRoomNumber && assignedRoomNumber.toLowerCase() !== 'assign') {
+          const { error: roomError } = await _supabase
+            .from('rooms')
+            .update({ status: 'Occupied', current_booking_id: bookingId })
+            .eq('room_number', assignedRoomNumber);
+
+          if (roomError) {
+            console.error(`Booking was checked in, but Room ${assignedRoomNumber} could not be updated:`, roomError);
+            alert(`Booking was checked in, but Room ${assignedRoomNumber} could not be updated: ${roomError.message}`);
+            return;
+          }
+        }
+
+        alert('Check-out reversed. Booking is now Checked-In.');
+      } catch (error) {
+        console.error('Failed to reverse check-out:', error);
+        alert(bookingUpdated
+          ? 'The booking was checked in, but the room update may have failed. Please check the room status.'
+          : `Unable to reverse check-out: ${error.message || error}`);
+      } finally {
+        if (bookingUpdated) {
+          try {
+            await Promise.all([fetchBookings(), fetchRooms()]);
+          } catch (error) {
+            console.error('Check-out was reversed, but the admin views could not be refreshed:', error);
+            alert('Check-out was reversed, but the admin views could not be refreshed. Please reload the page.');
+          }
+        }
+      }
     }
 
     async function markAsRead(id) {
