@@ -95,6 +95,51 @@
       border-bottom: 1px solid var(--color-border);
     }
 
+    #bookings-table-body tr[hidden] {
+      display: none !important;
+    }
+
+    .booking-date-toggle {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .booking-date-toggle:focus-visible {
+      outline: 2px solid var(--color-brand-orange);
+      outline-offset: 4px;
+    }
+
+    .booking-date-count {
+      margin-left: auto;
+      color: var(--text-muted);
+      font-size: 0.875rem;
+      font-weight: 500;
+      text-transform: none;
+    }
+
+    .booking-date-indicator {
+      width: 9px;
+      height: 9px;
+      flex: 0 0 9px;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(-45deg);
+      transition: transform 150ms ease;
+    }
+
+    .booking-date-toggle[aria-expanded="true"] .booking-date-indicator {
+      transform: rotate(45deg);
+    }
+
     .booking-actions-cell {
       min-width: 90px;
     }
@@ -1090,7 +1135,7 @@
     }
 
     // Render helper function for tables & search
-    function renderBookings(bookingsToRender) {
+    function renderBookings(bookingsToRender, expandMatchingGroups = false) {
       const tbody = document.getElementById('bookings-table-body');
       tbody.replaceChildren();
 
@@ -1100,21 +1145,43 @@
       }
 
       const { datedGroups, undatedBookings } = getBookingDateGroups(bookingsToRender);
+      const todayKey = getLagosDateInfo(new Date()).key;
       datedGroups.forEach(group => {
+        const isExpanded = expandMatchingGroups || group.key === todayKey;
         const heading = document.createElement('tr');
         heading.className = 'booking-date-header';
         const headingCell = document.createElement('th');
         headingCell.colSpan = 10;
         headingCell.scope = 'rowgroup';
-        headingCell.textContent = group.label;
+        const toggle = document.createElement('button');
+        toggle.className = 'booking-date-toggle';
+        toggle.type = 'button';
+        toggle.dataset.bookingGroupToggle = group.key;
+        toggle.setAttribute('aria-expanded', String(isExpanded));
+        toggle.setAttribute('aria-label', `${group.label}, ${group.bookings.length} booking${group.bookings.length === 1 ? '' : 's'}`);
+
+        const label = document.createElement('span');
+        label.textContent = group.label.toUpperCase();
+        const count = document.createElement('span');
+        count.className = 'booking-date-count';
+        count.textContent = `${group.bookings.length} booking${group.bookings.length === 1 ? '' : 's'}`;
+        const indicator = document.createElement('span');
+        indicator.className = 'booking-date-indicator';
+        indicator.setAttribute('aria-hidden', 'true');
+
+        toggle.append(label, count, indicator);
+        headingCell.appendChild(toggle);
         heading.appendChild(headingCell);
         tbody.appendChild(heading);
-        group.bookings.forEach(booking => appendBookingRow(tbody, booking));
+        group.bookings.forEach(booking => {
+          appendBookingRow(tbody, booking, group.key);
+          tbody.lastElementChild.hidden = !isExpanded;
+        });
       });
       undatedBookings.forEach(booking => appendBookingRow(tbody, booking));
     }
 
-    function appendBookingRow(tbody, booking) {
+    function appendBookingRow(tbody, booking, dateGroupKey = null) {
         const totalYield = getBookingTotalYield(booking);
         const isUnread = booking.is_read === false;
         const roomType = booking.room_type || getBookingRoomType(booking) || 'N/A';
@@ -1124,7 +1191,7 @@
         const textStyle = isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : '';
 
         tbody.insertAdjacentHTML('beforeend', `
-          <tr class="${isUnread ? 'unread-booking' : ''}" style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
+          <tr class="${isUnread ? 'unread-booking' : ''}" ${dateGroupKey ? `data-booking-date-group="${escapeHTML(dateGroupKey)}"` : ''} style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
             <td data-label="Guest Name">
               <strong style="${textStyle}">${escapeHTML(booking.guest_name || 'N/A')}</strong>
               ${isUnread ? '<span style="display:inline-block; width:8px; height:8px; background:var(--color-brand-orange); border-radius:50%; margin-left:6px;" title="New booking"></span>' : ''}
@@ -1196,6 +1263,18 @@
     }
 
     document.getElementById('bookings-table-body').addEventListener('click', event => {
+      const groupToggle = event.target.closest('button[data-booking-group-toggle]');
+      if (groupToggle) {
+        const isExpanded = groupToggle.getAttribute('aria-expanded') === 'true';
+        const groupKey = groupToggle.dataset.bookingGroupToggle;
+        groupToggle.setAttribute('aria-expanded', String(!isExpanded));
+        document.querySelectorAll(`#bookings-table-body tr[data-booking-date-group="${groupKey}"]`)
+          .forEach(row => {
+            row.hidden = isExpanded;
+          });
+        return;
+      }
+
       const menuTrigger = event.target.closest('[data-booking-actions-trigger]');
       if (menuTrigger) {
         toggleBookingActionMenu(menuTrigger);
@@ -1509,7 +1588,7 @@
           const phone = (booking.guest_phone || '').toLowerCase();
           return name.includes(query) || phone.includes(query);
         });
-        renderBookings(filtered);
+        renderBookings(filtered, query.length > 0);
       });
     }
 
