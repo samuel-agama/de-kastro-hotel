@@ -95,6 +95,55 @@
       border-bottom: 1px solid var(--color-border);
     }
 
+    .booking-actions-cell {
+      min-width: 90px;
+    }
+
+    .booking-actions-trigger {
+      min-width: 40px;
+      padding: 6px 9px;
+      font-size: 18px;
+      line-height: 1;
+      letter-spacing: 2px;
+    }
+
+    .booking-actions-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 168px;
+      max-width: 100%;
+      margin-top: 6px;
+      padding: 6px;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: var(--color-bg-surface);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .booking-actions-menu[hidden] {
+      display: none !important;
+    }
+
+    .booking-actions-menu .action-btn {
+      width: 100%;
+      margin: 0;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .booking-actions-menu .booking-delete-action {
+      border-color: #dc2626;
+      color: #ef4444;
+    }
+
+    .booking-actions-menu .booking-delete-action:hover,
+    .booking-actions-menu .booking-delete-action:focus-visible {
+      border-color: #ef4444;
+      background: rgba(220, 38, 38, 0.14);
+      color: #fca5a5;
+    }
+
     .accounting-summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1105,20 +1154,57 @@
             <td data-label="Total Yield" style="text-align: right; color: var(--color-brand-orange); font-weight: 700;">${totalYield === null ? 'N/A' : `₦${totalYield.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`}</td>
             <td data-label="Status"><span class="${paymentStatus === 'Paid' ? 'payment-paid-glow' : ''}" style="${paymentStatus === 'Paid' ? '' : 'color: var(--text-muted);'}">${escapeHTML(paymentStatus)}</span></td>
             <td data-label="Stay Status"><strong style="color: var(--text-high);">${escapeHTML(stayStatus)}</strong></td>
-            <td data-label="Actions">
-              <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">Pay</button>
-              ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}" style="margin-left: 6px;">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none; margin-left: 6px;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none; margin-left: 6px;">Cancel</button>` : ''}
-              <button class="action-btn" type="button" data-booking-delete-id="${escapeHTML(booking.id)}" style="margin-left: 6px;">Delete</button>
-              ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success); margin-left: 6px;" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
-              ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success); margin-left: 6px;" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
-              ${stayStatus === 'Checked-In' ? `<button class="action-btn" type="button" style="border-color: var(--text-muted); color: var(--text-muted); margin-left: 6px;" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-Out">Check-Out</button>` : ''}
-              ${isUnread ? `<button class="action-btn" type="button" style="border-color: var(--color-brand-orange); color: var(--color-brand-orange); margin-left: 6px;" data-booking-read-id="${escapeHTML(booking.id)}">Mark Read</button>` : ''}
+            <td data-label="Actions" class="booking-actions-cell">
+              <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="booking-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
+              <div id="booking-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
+                <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">Pay</button>
+                ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button>` : ''}
+                ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
+                ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
+                ${stayStatus === 'Checked-In' ? `<button class="action-btn" type="button" style="border-color: var(--text-muted); color: var(--text-muted);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-Out">Check-Out</button>` : ''}
+                ${isUnread ? `<button class="action-btn" type="button" style="border-color: var(--color-brand-orange); color: var(--color-brand-orange);" data-booking-read-id="${escapeHTML(booking.id)}">Mark Read</button>` : ''}
+                <button class="action-btn booking-delete-action" type="button" data-booking-delete-id="${escapeHTML(booking.id)}">Delete</button>
+              </div>
             </td>
           </tr>
         `);
     }
 
+    function closeBookingActionMenu(cell) {
+      const menu = cell.querySelector('.booking-actions-menu');
+      const trigger = cell.querySelector('[data-booking-actions-trigger]');
+      menu.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    function closeAllBookingActionMenus() {
+      document.querySelectorAll('.booking-actions-cell').forEach(cell => {
+        const menu = cell.querySelector('.booking-actions-menu');
+        if (!menu.hidden) closeBookingActionMenu(cell);
+      });
+    }
+
+    function toggleBookingActionMenu(trigger) {
+      const cell = trigger.closest('.booking-actions-cell');
+      const menu = cell.querySelector('.booking-actions-menu');
+      const shouldOpen = menu.hidden;
+      closeAllBookingActionMenus();
+      if (shouldOpen) {
+        menu.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+    }
+
     document.getElementById('bookings-table-body').addEventListener('click', event => {
+      const menuTrigger = event.target.closest('[data-booking-actions-trigger]');
+      if (menuTrigger) {
+        toggleBookingActionMenu(menuTrigger);
+        return;
+      }
+
+      const menuItem = event.target.closest('.booking-actions-menu button');
+      if (menuItem) closeBookingActionMenu(menuItem.closest('.booking-actions-cell'));
+
       const deleteButton = event.target.closest('button[data-booking-delete-id]');
       if (deleteButton) {
         deleteBooking(deleteButton.dataset.bookingDeleteId);
@@ -1172,8 +1258,21 @@
       if (readButton) markAsRead(readButton.dataset.bookingReadId);
     });
 
+    document.addEventListener('click', event => {
+      if (!event.target.closest('.booking-actions-cell')) closeAllBookingActionMenus();
+    });
+
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      const openMenu = document.querySelector('.booking-actions-menu:not([hidden])');
+      if (!openMenu) return;
+      const cell = openMenu.closest('.booking-actions-cell');
+      closeBookingActionMenu(cell);
+      cell.querySelector('[data-booking-actions-trigger]').focus();
+    });
+
     async function deleteBooking(id) {
-      if (!confirm('Are you sure you want to delete this booking?')) return;
+      if (!confirm('Permanently delete this booking? Once deleted, it cannot be brought back. Any linked room will be released. This action cannot be undone.')) return;
 
       let bookingDeleted = false;
       try {
