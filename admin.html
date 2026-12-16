@@ -2741,6 +2741,7 @@
             return;
           }
 
+          const paidAt = new Date().toISOString();
           const manualData = {
             guest_name: document.getElementById('manual-name').value.trim(),
             guest_phone: document.getElementById('manual-phone').value.trim(),
@@ -2752,7 +2753,7 @@
             discount_amount: discountAmount,
             message: `Walk-in / Phone Booking - Room: ${selectedRoomType}`,
             payment_status: 'Paid',
-            paid_at: new Date().toISOString(),
+            paid_at: paidAt,
             booking_status: 'Active',
             is_read: true
           };
@@ -2760,11 +2761,16 @@
           const { data: savedBooking, error } = await _supabase
             .from('bookings')
             .insert([manualData])
-            .select('id')
+            .select('id, paid_at')
             .single();
 
           if (error) {
-            alert('Error saving manual booking: ' + error.message);
+            const paidAtSchemaError = /paid_at/i.test(error.message) &&
+              /schema cache|column|does not exist/i.test(error.message);
+            const errorMessage = paidAtSchemaError
+              ? `The Supabase bookings.paid_at column is unavailable. Apply supabase-booking-payment-date-migration.sql and reload the API schema cache. Details: ${error.message}`
+              : error.message;
+            alert('Error saving manual booking: ' + errorMessage);
             return;
           }
 
