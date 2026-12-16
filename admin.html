@@ -1035,7 +1035,8 @@
       const groups = new Map();
 
       bookings.forEach(booking => {
-        const dateInfo = getLagosDateInfo(booking.created_at);
+        const dateInfo = getLagosDateInfo(booking.created_at) ||
+          getLagosDateInfo(booking.check_in_date);
         let key;
         let label;
         if (!dateInfo) {
