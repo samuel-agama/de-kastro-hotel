@@ -1216,10 +1216,35 @@
       return parseAccountingAmount(record.payment_amount);
     }
 
-    function getAccountingRoomType(booking) {
-      for (const value of [booking.room_type, booking.room_tier, booking.category]) {
-        if (typeof value === 'string' && value.trim()) return value.trim();
+    function normalizeAccountingRoomType(value) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        value = value.room_type || value.roomType || value.room_tier || value.type || value.name || '';
       }
+      if (typeof value !== 'string') return '';
+
+      const normalized = value
+        .trim()
+        .replace(/_/g, ' ')
+        .replace(/\broom\s*(?:no\.?|number|#)?\s*#?\s*\d+\b/gi, ' ')
+        .replace(/(^|[\s-])#?\s*\d+(?=$|[\s-])/g, ' ')
+        .replace(/\broom$/i, ' ')
+        .replace(/[()[\]{}]/g, ' ')
+        .replace(/^[\s,|/–—-]+|[\s,|/–—-]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+
+      return normalized.replace(/(^|[\s-])([a-z])/g, (_match, separator, letter) =>
+        separator + letter.toUpperCase());
+    }
+
+    function getAccountingRoomType(booking) {
+      for (const value of [booking.room_type, booking.roomType, booking.room_tier, booking.room]) {
+        const roomType = normalizeAccountingRoomType(value);
+        if (roomType) return roomType;
+      }
+      const messageRoomType = normalizeAccountingRoomType(getBookingRoomType(booking));
+      if (messageRoomType) return messageRoomType;
       return 'Room';
     }
 
