@@ -188,6 +188,13 @@
       white-space: nowrap;
     }
 
+    .room-reservation-occupancy {
+      display: block;
+      margin-top: 4px;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
     .booking-actions-trigger {
       min-width: 40px;
       padding: 6px 9px;
@@ -477,7 +484,7 @@
     <div id="panel-reservations" class="glass-panel table-container" style="display: none; padding: 24px;">
       <h3 style="margin: 0 0 20px; color: var(--color-white); font-weight: 500; font-family: var(--font-heading);">Reservations</h3>
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
-        <input type="search" id="reservation-search" class="glass-input" placeholder="Search date, guest, phone, or room type..." aria-label="Search reservations by date, guest, phone, or room type" style="max-width: 350px;">
+        <input type="search" id="reservation-search" class="glass-input" placeholder="Search date, guest, phone, room type, or room number..." aria-label="Search reservations by date, guest, phone, room type, or room number" style="max-width: 350px;">
       </div>
       <div style="padding-bottom: 24px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
         <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Add Reservation</h3>
@@ -494,6 +501,7 @@
             <option value="Executive">Executive</option>
             <option value="Double Bed Deluxe">Double Bed Deluxe</option>
           </select>
+          <input type="text" id="reservation-room-number" class="glass-input" placeholder="Room Number" aria-label="Room Number" required>
           <input type="number" id="reservation-rate" class="glass-input" placeholder="Rate per night (₦)" aria-label="Rate per night in naira" min="0.01" step="0.01" required>
           <input type="number" id="reservation-discount" class="glass-input" placeholder="Discount (₦)" aria-label="Discount amount in naira" min="0" step="0.01" value="0" required>
           <label class="label-sm" for="reservation-date">Payment / Reservation Date (WAT)
@@ -509,6 +517,7 @@
               <th>Guest Name</th>
               <th>Phone / WhatsApp</th>
               <th>Room Type</th>
+              <th>ROOM NO.</th>
               <th>Check-In</th>
               <th>Check-Out</th>
               <th>Rate / Night</th>
@@ -1076,7 +1085,7 @@
         document.getElementById('bookings-table-body').innerHTML =
           '<tr><td colspan="11" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load bookings. Check the console for details.</td></tr>';
         document.getElementById('reservations-table-body').innerHTML =
-          '<tr><td colspan="10" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load reservations. Check the console for details.</td></tr>';
+          '<tr><td colspan="11" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load reservations. Check the console for details.</td></tr>';
         return false;
       }
 
@@ -1098,6 +1107,7 @@
           : reservations,
         Boolean(reservationSearch)
       );
+      renderRoomsForCurrentSearch();
       renderAnalytics();
       renderAccountingReport();
       return true;
@@ -1604,6 +1614,7 @@
         booking.guest_phone,
         booking.room_type,
         booking.room_tier,
+        booking.room_number,
         getBookingRoomType(booking),
         ...dateValues,
         ...dateValues.map(value => getLagosDateInfo(value)?.label)
@@ -1638,7 +1649,7 @@
       tbody.replaceChildren();
 
       if (reservations.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">No matching reservations found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">No matching reservations found.</td></tr>';
         return;
       }
 
@@ -1649,7 +1660,7 @@
         const heading = document.createElement('tr');
         heading.className = 'booking-date-header';
         const headingCell = document.createElement('th');
-        headingCell.colSpan = 10;
+        headingCell.colSpan = 11;
         headingCell.scope = 'rowgroup';
         const toggle = document.createElement('button');
         toggle.className = 'booking-date-toggle';
@@ -1693,6 +1704,7 @@
           <td data-label="Guest Name"><strong style="${isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : ''}">${escapeHTML(booking.guest_name || 'N/A')}</strong></td>
           <td data-label="Phone / WhatsApp">${escapeHTML(booking.guest_phone || 'N/A')}</td>
           <td data-label="Room Type">${escapeHTML(roomType)}</td>
+          <td data-label="Room No.">${escapeHTML(booking.room_number || '—')}</td>
           <td data-label="Check-In">
             <span data-booking-date-display>${escapeHTML(formatBookingDate(booking.check_in_date))}</span>
             <input type="date" class="input-field" data-booking-checkin data-original-value="${escapeHTML(booking.check_in_date || '')}" value="${escapeHTML(booking.check_in_date || '')}" aria-label="Check-in date" style="display: none; width: 150px;">
@@ -2085,13 +2097,36 @@
 
       button.disabled = true;
       try {
+        const bookingId = button.dataset.bookingDatesSaveId;
+        const booking = allBookings.find(item => String(item.id) === String(bookingId));
+        if (!booking) {
+          alert('Unable to verify this booking. Refresh the table and try again.');
+          return;
+        }
+        if (booking.room_number) {
+          const { conflicts, error: conflictError } = await getRoomDateConflicts(
+            booking.room_number,
+            checkInInput.value,
+            checkOutInput.value,
+            bookingId
+          );
+          if (conflictError) {
+            alert(`Unable to check room availability: ${conflictError.message}`);
+            return;
+          }
+          if (conflicts.length > 0) {
+            alert(`Room ${booking.room_number} is already booked during those dates.`);
+            return;
+          }
+        }
+
         const { error } = await _supabase
           .from('bookings')
           .update({
             check_in_date: checkInInput.value,
             check_out_date: checkOutInput.value
           })
-          .eq('id', button.dataset.bookingDatesSaveId);
+          .eq('id', bookingId);
 
         if (error) {
           alert(`Unable to update booking dates: ${error.message}`);
@@ -2118,10 +2153,62 @@
 
     async function updateRoomNumber(id, newRoomNumber, input) {
       input.disabled = true;
+      let saved = false;
       try {
+        const booking = allBookings.find(item => String(item.id) === String(id));
+        if (!booking) {
+          alert('Unable to verify this booking. Refresh the table and try again.');
+          return;
+        }
+
+        const roomNumber = newRoomNumber.trim();
+        if (roomNumber) {
+          const { data: room, error: roomError } = await _supabase
+            .from('rooms')
+            .select('room_number, room_type, status')
+            .eq('room_number', roomNumber)
+            .maybeSingle();
+          if (roomError) {
+            alert(`Unable to verify Room ${roomNumber}: ${roomError.message}`);
+            return;
+          }
+          if (!room) {
+            alert(`Room ${roomNumber} does not exist.`);
+            return;
+          }
+          if (room.status !== 'Available') {
+            alert(`Room ${roomNumber} is currently ${room.status || 'not marked Available'}.`);
+            return;
+          }
+          const expectedRoomType = booking.room_type || booking.room_tier || getBookingRoomType(booking);
+          if (room.room_type && expectedRoomType &&
+              normalizeRoomType(room.room_type) !== normalizeRoomType(expectedRoomType)) {
+            alert(`Room ${roomNumber} is a ${room.room_type} room, not ${expectedRoomType}.`);
+            return;
+          }
+          if (!booking.check_in_date || !booking.check_out_date) {
+            alert('This booking needs valid check-in and check-out dates before a room can be assigned.');
+            return;
+          }
+          const { conflicts, error: conflictError } = await getRoomDateConflicts(
+            roomNumber,
+            booking.check_in_date,
+            booking.check_out_date,
+            id
+          );
+          if (conflictError) {
+            alert(`Unable to check room availability: ${conflictError.message}`);
+            return;
+          }
+          if (conflicts.length > 0) {
+            alert(`Room ${roomNumber} is already booked during those dates.`);
+            return;
+          }
+        }
+
         const { error } = await _supabase
           .from('bookings')
-          .update({ room_number: newRoomNumber })
+          .update({ room_number: roomNumber })
           .eq('id', id);
 
         if (error) {
@@ -2129,11 +2216,16 @@
           return;
         }
 
-        input.dataset.originalRoomNumber = newRoomNumber;
+        input.value = roomNumber;
+        input.dataset.originalRoomNumber = roomNumber;
+        booking.room_number = roomNumber;
+        saved = true;
+        renderRoomsForCurrentSearch();
       } catch (error) {
         console.error('Failed to save room number:', error);
         alert('Failed to save room number. Please check your connection.');
       } finally {
+        if (!saved) input.value = input.dataset.originalRoomNumber || '';
         input.disabled = false;
       }
     }
@@ -2145,6 +2237,28 @@
         .replace(/_/g, ' ')
         .replace(/\s*room$/, '')
         .replace(/\s+/g, ' ');
+    }
+
+    function isCancelledOrCheckedOutBooking(booking) {
+      return [booking.booking_status, booking.stay_status]
+        .map(status => String(status || '').trim().toLowerCase())
+        .some(status => ['cancelled', 'canceled', 'checked-out', 'checked out'].includes(status));
+    }
+
+    async function getRoomDateConflicts(roomNumber, checkInDate, checkOutDate, excludeBookingId = null) {
+      let query = _supabase
+        .from('bookings')
+        .select('id, booking_status, stay_status')
+        .eq('room_number', roomNumber)
+        .lt('check_in_date', checkOutDate)
+        .gt('check_out_date', checkInDate);
+      if (excludeBookingId !== null) query = query.neq('id', excludeBookingId);
+
+      const { data, error } = await query;
+      return {
+        conflicts: (data || []).filter(booking => !isCancelledOrCheckedOutBooking(booking)),
+        error
+      };
     }
 
     async function releaseReservationRoom(roomNumber, bookingId) {
@@ -2177,7 +2291,10 @@
         return;
       }
 
-      const promptedRoomNumber = window.prompt(`Enter a room number for ${booking.guest_name || 'this reservation'}:`);
+      const promptedRoomNumber = window.prompt(
+        `Enter a room number for ${booking.guest_name || 'this reservation'}:`,
+        String(booking.room_number || '')
+      );
       if (promptedRoomNumber === null) return;
       const roomNumber = promptedRoomNumber.trim();
       if (!roomNumber) {
@@ -2211,19 +2328,17 @@
           return;
         }
 
-        const { data: conflicts, error: conflictError } = await _supabase
-          .from('bookings')
-          .select('id')
-          .eq('room_number', roomNumber)
-          .neq('id', id)
-          .lt('check_in_date', booking.check_out_date)
-          .gt('check_out_date', booking.check_in_date)
-          .or('stay_status.is.null,stay_status.neq.Checked-Out');
+        const { conflicts, error: conflictError } = await getRoomDateConflicts(
+          roomNumber,
+          booking.check_in_date,
+          booking.check_out_date,
+          id
+        );
         if (conflictError) {
           alert(`Unable to check room availability: ${conflictError.message}`);
           return;
         }
-        if ((conflicts || []).length > 0) {
+        if (conflicts.length > 0) {
           alert(`Room ${roomNumber} is already booked during those dates.`);
           return;
         }
@@ -2800,9 +2915,21 @@
       }
 
       allRooms = data || [];
-      renderRooms(allRooms);
+      renderRoomsForCurrentSearch();
       renderAnalytics();
       return true;
+    }
+
+    function getCurrentReservationForRoom(roomNumber, todayKey) {
+      return allBookings.find(booking => {
+        const checkInDate = String(booking.check_in_date || '').slice(0, 10);
+        const checkOutDate = String(booking.check_out_date || '').slice(0, 10);
+        return booking.is_reservation === true &&
+          String(booking.room_number || '') === String(roomNumber) &&
+          !isCancelledOrCheckedOutBooking(booking) &&
+          checkInDate <= todayKey &&
+          todayKey < checkOutDate;
+      });
     }
 
     function renderRooms(roomsToRender) {
@@ -2814,11 +2941,16 @@
         return;
       }
 
+      const todayKey = getLagosDateInfo(new Date()).key;
       roomsToRender.forEach(room => {
-        const status = room.status || '';
+        const currentReservation = getCurrentReservationForRoom(room.room_number, todayKey);
+        const status = currentReservation ? 'Occupied' : room.status || '';
         const isKnownStatus = ['Available', 'Booked', 'Occupied', 'Maintenance'].includes(status);
         const statusClass = isKnownStatus ? status.toLowerCase() : 'unknown';
         const hkClass = room.housekeeping_status === 'Clean' ? 'status-clean' : 'status-dirty';
+        const reservationOccupancy = currentReservation
+          ? `<small class="room-reservation-occupancy">Reserved for ${escapeHTML(currentReservation.guest_name || 'Guest')} (${escapeHTML(currentReservation.stay_status || 'Upcoming')})</small>`
+          : '';
 
         tbody.innerHTML += `
           <tr>
@@ -2834,6 +2966,7 @@
                 <option value="Maintenance" ${status === 'Maintenance' ? 'selected' : ''}>Maintenance</option>
               </select>
               <span class="room-status-badge room-status-${statusClass}">${escapeHTML(status || 'Unknown')}</span>
+              ${reservationOccupancy}
             </td>
             <td data-label="Housekeeping"><span class="status-badge ${hkClass}">${escapeHTML(room.housekeeping_status || 'Unknown')}</span></td>
             <td data-label="Actions">
@@ -2843,6 +2976,25 @@
         `;
       });
     }
+
+    function renderRoomsForCurrentSearch() {
+      const query = document.getElementById('room-search').value.toLowerCase().trim();
+      const filtered = query
+        ? allRooms.filter(room =>
+            String(room.room_number ?? '').toLowerCase().includes(query) ||
+            String(room.room_type || '').toLowerCase().includes(query)
+          )
+        : allRooms;
+      renderRooms(filtered);
+    }
+
+    let housekeepingDateKey = getLagosDateInfo(new Date()).key;
+    window.setInterval(() => {
+      const currentDateKey = getLagosDateInfo(new Date()).key;
+      if (currentDateKey === housekeepingDateKey) return;
+      housekeepingDateKey = currentDateKey;
+      renderRoomsForCurrentSearch();
+    }, 60 * 1000);
 
     document.getElementById('rooms-table-body').addEventListener('click', event => {
       const button = event.target.closest('button[data-housekeeping-room]');
@@ -3112,12 +3264,7 @@
 
     const roomSearchInput = document.getElementById('room-search');
     roomSearchInput.addEventListener('input', () => {
-      const query = roomSearchInput.value.toLowerCase().trim();
-      const filtered = allRooms.filter(room =>
-        String(room.room_number ?? '').toLowerCase().includes(query) ||
-        String(room.room_type || '').toLowerCase().includes(query)
-      );
-      renderRooms(filtered);
+      renderRoomsForCurrentSearch();
     });
 
     // Live Update: Cycle Housekeeping Status (Clean -> Dirty -> Inspected)
@@ -3190,13 +3337,11 @@
             return;
           }
 
-          const { data: conflicts, error: conflictError } = await _supabase
-            .from('bookings')
-            .select('id')
-            .eq('room_number', roomNumber)
-            .lt('check_in_date', checkOutInput.value)
-            .gt('check_out_date', checkInInput.value)
-            .or('stay_status.is.null,stay_status.neq.Checked-Out');
+          const { conflicts, error: conflictError } = await getRoomDateConflicts(
+            roomNumber,
+            checkInInput.value,
+            checkOutInput.value
+          );
 
           if (conflictError) {
             alert(`Unable to check room availability: ${conflictError.message}`);
@@ -3290,6 +3435,7 @@
       const reservationCheckIn = document.getElementById('reservation-checkin');
       const reservationCheckOut = document.getElementById('reservation-checkout');
       const reservationDate = document.getElementById('reservation-date');
+      const reservationRoomNumberInput = document.getElementById('reservation-room-number');
       reservationDate.value = getLagosDateInfo(new Date()).key;
       reservationCheckOut.addEventListener('input', () => reservationCheckOut.setCustomValidity(''));
 
@@ -3322,11 +3468,56 @@
 
         submitButton.disabled = true;
         try {
+          const roomNumber = reservationRoomNumberInput.value.trim();
+          const roomType = document.getElementById('reservation-room-type').value;
+          if (!roomNumber) {
+            alert('Enter a room number for this reservation.');
+            reservationRoomNumberInput.focus();
+            return;
+          }
+
+          const { data: room, error: roomError } = await _supabase
+            .from('rooms')
+            .select('room_number, room_type, status')
+            .eq('room_number', roomNumber)
+            .maybeSingle();
+          if (roomError) {
+            alert(`Unable to verify Room ${roomNumber}: ${roomError.message}`);
+            return;
+          }
+          if (!room) {
+            alert(`Reservation failed: Room ${roomNumber} does not exist.`);
+            return;
+          }
+          if (room.status !== 'Available') {
+            alert(`Reservation failed: Room ${roomNumber} is currently ${room.status || 'not marked Available'}.`);
+            return;
+          }
+          if (room.room_type && normalizeRoomType(room.room_type) !== normalizeRoomType(roomType)) {
+            alert(`Reservation failed: Room ${roomNumber} is a ${room.room_type} room, not ${roomType}.`);
+            return;
+          }
+
+          const { conflicts, error: conflictError } = await getRoomDateConflicts(
+            roomNumber,
+            reservationCheckIn.value,
+            reservationCheckOut.value
+          );
+          if (conflictError) {
+            alert(`Unable to check room availability: ${conflictError.message}`);
+            return;
+          }
+          if (conflicts.length > 0) {
+            alert(`Room ${roomNumber} is already booked during those dates.`);
+            return;
+          }
+
           const reservedAt = paymentDate.toISOString();
           const reservation = {
             guest_name: document.getElementById('reservation-name').value.trim(),
             guest_phone: document.getElementById('reservation-phone').value.trim(),
-            room_type: document.getElementById('reservation-room-type').value,
+            room_type: roomType,
+            room_number: roomNumber,
             check_in_date: reservationCheckIn.value,
             check_out_date: reservationCheckOut.value,
             payment_amount: ratePerNight,
