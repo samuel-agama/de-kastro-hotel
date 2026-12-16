@@ -892,6 +892,30 @@
       };
     }
 
+    function parseAccountingAmount(value) {
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      const normalized = typeof value === 'string'
+        ? value.trim().replace(/[₦,\s]/g, '')
+        : value;
+      if (normalized === '') return null;
+
+      const amount = Number(normalized);
+      return Number.isFinite(amount) && amount >= 0 ? amount : null;
+    }
+
+    function getAccountingAmount(record, isRoomBooking) {
+      for (const value of [record.total_yield, record.amount]) {
+        const amount = parseAccountingAmount(value);
+        if (amount !== null) return amount;
+      }
+
+      const paymentAmount = parseAccountingAmount(record.payment_amount);
+      if (paymentAmount === null || !isRoomBooking) return paymentAmount;
+
+      const nights = getBookingNightCount(record);
+      return nights === null ? null : Number((paymentAmount * nights).toFixed(2));
+    }
+
     function formatAccountingCurrency(amount) {
       return new Intl.NumberFormat('en-NG', {
         style: 'currency',
@@ -901,29 +925,31 @@
       }).format(amount);
     }
 
-    function renderAccountingReport() {
+    function renderAccountingReport(bookingRows = allBookings, eventRows = allEvents) {
       const periodSelect = document.getElementById('accounting-period');
       const period = periodSelect.value;
       const range = getAccountingRange(period);
       const reportRows = [
-        ...allBookings.map(booking => ({
+        ...bookingRows.map(booking => ({
           createdAt: booking.created_at,
+          fallbackDate: booking.check_in_date || booking.booking_date,
           type: 'Room',
           guest: booking.guest_name || 'N/A',
           status: booking.payment_status || 'Pending',
-          amount: getBookingTotalYield(booking)
+          amount: getAccountingAmount(booking, true)
         })),
-        ...allEvents.map(event => {
-          const amount = Number(event.payment_amount);
-          return {
+        ...eventRows.map(event => ({
             createdAt: event.created_at,
+            fallbackDate: event.event_date || event.booking_date,
             type: 'Event',
             guest: event.guest_name || 'N/A',
             status: event.payment_status || 'Pending',
-            amount: Number.isFinite(amount) && amount >= 0 ? amount : null
-          };
-        })
-      ].map(row => ({ ...row, date: getLagosDateInfo(row.createdAt) }))
+            amount: getAccountingAmount(event, false)
+          }))
+      ].map(row => ({
+        ...row,
+        date: getLagosDateInfo(row.createdAt) || getLagosDateInfo(row.fallbackDate)
+      }))
         .filter(row => !range || (row.date && row.date.key >= range.start && row.date.key <= range.end))
         .sort((a, b) => {
           if (!a.date) return b.date ? 1 : 0;
@@ -973,6 +999,35 @@
         });
         tbody.appendChild(row);
       });
+    }
+
+    async function prepareAndPrintAccountingReport() {
+      const printButton = document.getElementById('print-accounting-report');
+      printButton.disabled = true;
+
+      try {
+        const [bookingsResult, eventsResult] = await Promise.all([
+          _supabase.from('bookings').select('*').order('id', { ascending: false }),
+          _supabase.from('event_bookings').select('*')
+        ]);
+        if (bookingsResult.error) {
+          throw new Error(`Unable to load bookings: ${bookingsResult.error.message}`);
+        }
+        if (eventsResult.error) {
+          throw new Error(`Unable to load event bookings: ${eventsResult.error.message}`);
+        }
+
+        allBookings = (bookingsResult.data || []).filter(booking => !isLegacyInquiry(booking));
+        allEvents = eventsResult.data || [];
+        renderAccountingReport(allBookings, allEvents);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        window.print();
+      } catch (error) {
+        console.error('Unable to prepare accounting report:', error);
+        alert(`Unable to prepare accounting report: ${error.message || error}`);
+      } finally {
+        printButton.disabled = false;
+      }
     }
 
     function getBookingDateGroups(bookings) {
@@ -1774,7 +1829,7 @@
     });
 
     document.getElementById('accounting-period').addEventListener('change', renderAccountingReport);
-    document.getElementById('print-accounting-report').addEventListener('click', () => window.print());
+    document.getElementById('print-accounting-report').addEventListener('click', prepareAndPrintAccountingReport);
 
     function getAnalyticsRange(period, referenceDate = new Date()) {
       const start = new Date(referenceDate);
