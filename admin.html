@@ -87,14 +87,6 @@
       }
     }
 
-    .booking-segment-header th {
-      padding: 14px 12px;
-      color: var(--color-brand-orange);
-      text-align: left;
-      background: rgba(255, 255, 255, 0.04);
-      border-bottom: 1px solid var(--color-border);
-    }
-
     .accounting-summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -260,9 +252,6 @@
     <div id="panel-bookings" class="glass-panel table-container" style="padding: 24px;">
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
         <input type="search" id="booking-search" class="glass-input" placeholder="Search guest name or phone number..." aria-label="Search bookings" style="max-width: 350px;">
-        <select id="booking-segment-filter" class="glass-input" aria-label="Filter bookings by creation date" style="max-width: 300px; margin-left: 8px;">
-          <option value="all">All dates (0)</option>
-        </select>
       </div>
 
       <!-- Manual Booking Entry Form for Staff -->
@@ -466,9 +455,9 @@
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                 <label for="accounting-period" class="label-sm">Period</label>
                 <select id="accounting-period" class="glass-input" style="width: auto;">
-                  <option value="week">This Week</option>
-                  <option value="month">This Month</option>
-                  <option value="all">All</option>
+                  <option value="day">Daily</option>
+                  <option value="week">Weekly</option>
+                  <option value="month">Monthly</option>
                 </select>
                 <button type="button" id="print-accounting-report" class="btn-solid">Print / Save PDF</button>
               </div>
@@ -541,8 +530,6 @@
     let allInquiries = [];
     let allBookings = [];
     let allEvents = [];
-    let bookingSegmentFilter = 'all';
-
     function isLegacyInquiry(booking) {
       return typeof booking.message === 'string' &&
         booking.message.startsWith('Enquiry:') &&
@@ -778,7 +765,7 @@
         console.error('Error fetching bookings:', error);
         document.getElementById('bookings-table-body').innerHTML =
           '<tr><td colspan="10" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load bookings. Check the console for details.</td></tr>';
-        return;
+        return false;
       }
 
       allBookings = (data || []).filter(booking => !isLegacyInquiry(booking));
@@ -787,6 +774,7 @@
       renderBookings(allBookings);
       renderAnalytics();
       renderAccountingReport();
+      return true;
     }
 
     function updateNotificationBadge() {
@@ -858,27 +846,13 @@
       };
     }
 
-    function getLagosTodayAndYesterday() {
-      const today = getLagosDateInfo(new Date()).key;
-      const [year, month, day] = today.split('-').map(Number);
-      const yesterdayDate = new Date(Date.UTC(year, month - 1, day) - 86400000);
-      const yesterday = [
-        yesterdayDate.getUTCFullYear(),
-        String(yesterdayDate.getUTCMonth() + 1).padStart(2, '0'),
-        String(yesterdayDate.getUTCDate()).padStart(2, '0')
-      ].join('-');
-      return { today, yesterday };
-    }
-
     function getAccountingRange(period) {
-      if (period === 'all') return null;
-
-      const { today } = getLagosTodayAndYesterday();
+      const today = getLagosDateInfo(new Date()).key;
       const [year, month, day] = today.split('-').map(Number);
       const startDate = new Date(Date.UTC(year, month - 1, day));
       if (period === 'week') {
         startDate.setUTCDate(startDate.getUTCDate() - ((startDate.getUTCDay() + 6) % 7));
-      } else {
+      } else if (period === 'month') {
         startDate.setUTCDate(1);
       }
 
@@ -967,7 +941,7 @@
       document.getElementById('accounting-overall-total').textContent =
         formatAccountingCurrency(overallTotal);
 
-      const periodLabels = { week: 'This Week', month: 'This Month', all: 'All' };
+      const periodLabels = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
       document.getElementById('accounting-print-title').textContent =
         `${periodLabels[period]} Accounting Summary`;
 
@@ -1030,98 +1004,21 @@
       }
     }
 
-    function getBookingDateGroups(bookings) {
-      const { today, yesterday } = getLagosTodayAndYesterday();
-      const groups = new Map();
-
-      bookings.forEach(booking => {
-        const dateInfo = getLagosDateInfo(booking.created_at) ||
-          getLagosDateInfo(booking.check_in_date);
-        let key;
-        let label;
-        if (!dateInfo) {
-          key = 'unavailable';
-          label = 'Date unavailable';
-        } else if (dateInfo.key === today) {
-          key = 'today';
-          label = 'Today';
-        } else if (dateInfo.key === yesterday) {
-          key = 'yesterday';
-          label = 'Yesterday';
-        } else {
-          key = `date:${dateInfo.key}`;
-          label = dateInfo.label;
-        }
-
-        if (!groups.has(key)) groups.set(key, { key, label, dateKey: dateInfo?.key || '', bookings: [] });
-        groups.get(key).bookings.push(booking);
-      });
-
-      return [...groups.values()].sort((a, b) => {
-        const rank = key => key === 'today' ? 0 : key === 'yesterday' ? 1 : key === 'unavailable' ? 3 : 2;
-        const rankDifference = rank(a.key) - rank(b.key);
-        if (rankDifference) return rankDifference;
-        if (a.dateKey !== b.dateKey) return b.dateKey.localeCompare(a.dateKey);
-        return 0;
-      });
-    }
-
-    function updateBookingSegmentFilter(groups) {
-      const filter = document.getElementById('booking-segment-filter');
-      const counts = new Map(groups.map(group => [group.key, group.bookings.length]));
-      const options = [
-        { key: 'all', label: `All dates (${groups.reduce((total, group) => total + group.bookings.length, 0)})` },
-        { key: 'today', label: `Today (${counts.get('today') || 0})` },
-        { key: 'yesterday', label: `Yesterday (${counts.get('yesterday') || 0})` }
-      ];
-      groups.filter(group => group.key.startsWith('date:')).forEach(group => {
-        options.push({ key: group.key, label: `${group.label} (${group.bookings.length})` });
-      });
-      if (counts.has('unavailable')) {
-        options.push({ key: 'unavailable', label: `Date unavailable (${counts.get('unavailable')})` });
-      }
-      if (
-        bookingSegmentFilter.startsWith('date:') &&
-        !options.some(option => option.key === bookingSegmentFilter)
-      ) {
-        options.push({ key: bookingSegmentFilter, label: `${bookingSegmentFilter.slice(5)} (0)` });
-      }
-
-      filter.replaceChildren(...options.map(({ key, label }) => {
-        const option = document.createElement('option');
-        option.value = key;
-        option.textContent = label;
-        return option;
-      }));
-      filter.value = bookingSegmentFilter;
+    function formatBookingDate(value) {
+      return getLagosDateInfo(value)?.label || 'TBD';
     }
 
     // Render helper function for tables & search
     function renderBookings(bookingsToRender) {
       const tbody = document.getElementById('bookings-table-body');
-      const groups = getBookingDateGroups(bookingsToRender);
-      updateBookingSegmentFilter(groups);
       tbody.replaceChildren();
 
-      const visibleGroups = bookingSegmentFilter === 'all'
-        ? groups
-        : groups.filter(group => group.key === bookingSegmentFilter);
-      if (visibleGroups.length === 0) {
+      if (bookingsToRender.length === 0) {
         tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">No matching bookings found.</td></tr>';
         return;
       }
 
-      visibleGroups.forEach(group => {
-        const heading = document.createElement('tr');
-        heading.className = 'booking-segment-header';
-        const headingCell = document.createElement('th');
-        headingCell.colSpan = 10;
-        headingCell.scope = 'rowgroup';
-        headingCell.textContent = `${group.label} (${group.bookings.length})`;
-        heading.appendChild(headingCell);
-        tbody.appendChild(heading);
-
-        group.bookings.forEach(booking => {
+      bookingsToRender.forEach(booking => {
         const totalYield = getBookingTotalYield(booking);
         const isUnread = booking.is_read === false;
         const roomType = booking.room_type || getBookingRoomType(booking) || 'N/A';
@@ -1150,13 +1047,20 @@
                 style="width: 70px; padding: 8px; font-size: 13px; text-align: center;"
                 ${isCheckedOut ? 'disabled' : ''}>
             </td>
-            <td data-label="Check-in">${escapeHTML(booking.check_in_date || 'TBD')}</td>
-            <td data-label="Check-out">${escapeHTML(booking.check_out_date || 'TBD')}</td>
+            <td data-label="Check-in">
+              <span data-booking-date-display>${escapeHTML(formatBookingDate(booking.check_in_date))}</span>
+              <input type="date" class="input-field" data-booking-checkin data-original-value="${escapeHTML(booking.check_in_date || '')}" value="${escapeHTML(booking.check_in_date || '')}" aria-label="Check-in date" style="display: none; width: 150px;" ${isCheckedOut ? 'disabled' : ''}>
+            </td>
+            <td data-label="Check-out">
+              <span data-booking-date-display>${escapeHTML(formatBookingDate(booking.check_out_date))}</span>
+              <input type="date" class="input-field" data-booking-checkout data-original-value="${escapeHTML(booking.check_out_date || '')}" value="${escapeHTML(booking.check_out_date || '')}" aria-label="Check-out date" style="display: none; width: 150px;" ${isCheckedOut ? 'disabled' : ''}>
+            </td>
             <td data-label="Total Yield" style="text-align: right; color: var(--color-brand-orange); font-weight: 700;">${totalYield === null ? 'N/A' : `₦${totalYield.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`}</td>
             <td data-label="Status"><span class="${paymentStatus === 'Paid' ? 'payment-paid-glow' : ''}" style="${paymentStatus === 'Paid' ? '' : 'color: var(--text-muted);'}">${escapeHTML(paymentStatus)}</span></td>
             <td data-label="Stay Status"><strong style="color: var(--text-high);">${escapeHTML(stayStatus)}</strong></td>
             <td data-label="Actions">
               <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">Pay</button>
+              ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}" style="margin-left: 6px;">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none; margin-left: 6px;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none; margin-left: 6px;">Cancel</button>` : ''}
               ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success); margin-left: 6px;" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
               ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success); margin-left: 6px;" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
               ${stayStatus === 'Checked-In' ? `<button class="action-btn" type="button" style="border-color: var(--text-muted); color: var(--text-muted); margin-left: 6px;" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-Out">Check-Out</button>` : ''}
@@ -1164,11 +1068,28 @@
             </td>
           </tr>
         `);
-        });
       });
     }
 
     document.getElementById('bookings-table-body').addEventListener('click', event => {
+      const dateEditButton = event.target.closest('button[data-booking-dates-edit-id]');
+      if (dateEditButton) {
+        setBookingDateEditor(dateEditButton.closest('tr'), true);
+        return;
+      }
+
+      const dateSaveButton = event.target.closest('button[data-booking-dates-save-id]');
+      if (dateSaveButton) {
+        saveBookingDates(dateSaveButton);
+        return;
+      }
+
+      const dateCancelButton = event.target.closest('button[data-booking-dates-cancel]');
+      if (dateCancelButton) {
+        setBookingDateEditor(dateCancelButton.closest('tr'), false);
+        return;
+      }
+
       const reverseCheckOutButton = event.target.closest('button[data-booking-reverse-checkout-id]');
       if (reverseCheckOutButton) {
         reverseCheckOut(
@@ -1197,6 +1118,55 @@
       const readButton = event.target.closest('button[data-booking-read-id]');
       if (readButton) markAsRead(readButton.dataset.bookingReadId);
     });
+
+    function setBookingDateEditor(row, isEditing) {
+      row.querySelectorAll('[data-booking-date-display]').forEach(display => {
+        display.style.display = isEditing ? 'none' : '';
+      });
+      row.querySelectorAll('[data-booking-checkin], [data-booking-checkout]').forEach(input => {
+        if (!isEditing) input.value = input.dataset.originalValue;
+        input.style.display = isEditing ? 'inline-block' : 'none';
+      });
+
+      row.querySelector('button[data-booking-dates-edit-id]').style.display = isEditing ? 'none' : '';
+      row.querySelector('button[data-booking-dates-save-id]').style.display = isEditing ? 'inline-block' : 'none';
+      row.querySelector('button[data-booking-dates-cancel]').style.display = isEditing ? 'inline-block' : 'none';
+    }
+
+    async function saveBookingDates(button) {
+      const row = button.closest('tr');
+      const checkInInput = row.querySelector('[data-booking-checkin]');
+      const checkOutInput = row.querySelector('[data-booking-checkout]');
+      if (!checkInInput.value || !checkOutInput.value || checkOutInput.value <= checkInInput.value) {
+        alert('Enter valid dates, and make sure check-out is after check-in.');
+        return;
+      }
+
+      button.disabled = true;
+      try {
+        const { error } = await _supabase
+          .from('bookings')
+          .update({
+            check_in_date: checkInInput.value,
+            check_out_date: checkOutInput.value
+          })
+          .eq('id', button.dataset.bookingDatesSaveId);
+
+        if (error) {
+          alert(`Unable to update booking dates: ${error.message}`);
+          return;
+        }
+
+        if (!await fetchBookings()) {
+          alert('Booking dates were saved, but the table could not be refreshed. Please reload the page.');
+        }
+      } catch (error) {
+        console.error('Unable to update booking dates:', error);
+        alert(`Unable to update booking dates: ${error.message || error}`);
+      } finally {
+        button.disabled = false;
+      }
+    }
 
     document.getElementById('bookings-table-body').addEventListener('focusout', event => {
       const input = event.target.closest('input[data-booking-room-id]');
@@ -1328,7 +1298,6 @@
 
     // Real-Time Search Listener
     const searchInput = document.getElementById('booking-search');
-    const bookingSegmentSelect = document.getElementById('booking-segment-filter');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase().trim();
@@ -1340,14 +1309,6 @@
         renderBookings(filtered);
       });
     }
-    bookingSegmentSelect.addEventListener('change', () => {
-      bookingSegmentFilter = bookingSegmentSelect.value;
-      const query = searchInput.value.toLowerCase().trim();
-      renderBookings(allBookings.filter(booking =>
-        String(booking.guest_name || '').toLowerCase().includes(query) ||
-        String(booking.guest_phone || '').toLowerCase().includes(query)
-      ));
-    });
 
     async function fetchInquiries() {
       const [inquiriesResult, legacyResult] = await Promise.all([
