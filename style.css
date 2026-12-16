@@ -2092,7 +2092,7 @@ h3 {
 
 #dashboard-container {
   display: none;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: 76px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     "sidebar header"
@@ -2105,9 +2105,14 @@ h3 {
   min-height: 100vh;
   width: 100%;
   box-sizing: border-box;
+  transition: grid-template-columns 240ms ease;
   background:
     radial-gradient(ellipse at 92% 8%, rgba(245, 130, 31, 0.08), transparent 34%),
     linear-gradient(135deg, var(--color-bg-base) 0%, var(--color-bg-surface) 100%);
+}
+
+#dashboard-container.sidebar-expanded {
+  grid-template-columns: 248px minmax(0, 1fr);
 }
 
 .dashboard-header {
@@ -2181,6 +2186,90 @@ h3 {
   text-align: left;
   white-space: normal;
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#dashboard-container .nav-tabs {
+  padding: 20px 8px;
+  overflow: hidden;
+  transition: padding 240ms ease;
+}
+
+#dashboard-container .nav-tabs .dashboard-brand {
+  justify-content: center;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+#dashboard-container .nav-tabs .dashboard-brand span,
+#dashboard-container .nav-tabs .nav-label {
+  max-width: 180px;
+  overflow: hidden;
+  opacity: 1;
+  white-space: nowrap;
+  transition: max-width 200ms ease, opacity 150ms ease;
+}
+
+#dashboard-container .nav-tabs .tab-btn {
+  position: relative;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+#dashboard-container .nav-tabs .nav-icon {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+#dashboard-container:not(.sidebar-expanded) .nav-tabs .dashboard-brand span,
+#dashboard-container:not(.sidebar-expanded) .nav-tabs .nav-label {
+  max-width: 0;
+  opacity: 0;
+}
+
+#dashboard-container:not(.sidebar-expanded) .nav-tabs .tab-btn {
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  padding-right: 6px;
+  padding-left: 6px;
+}
+
+#dashboard-container:not(.sidebar-expanded) .nav-tabs .notification-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  margin: 0;
+  padding: 2px 5px;
+  font-size: 9px;
+}
+
+#dashboard-container.sidebar-expanded .nav-tabs {
+  padding-right: 14px;
+  padding-left: 14px;
+}
+
+#dashboard-container.sidebar-expanded .nav-tabs .dashboard-brand {
+  justify-content: flex-start;
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+#dashboard-container.sidebar-expanded .nav-tabs .tab-btn {
+  justify-content: flex-start;
+}
+
+#dashboard-container .nav-tabs .nav-logout-btn {
+  margin-top: auto;
+}
+
+@media (min-width: 769px) {
+  #dashboard-container .dashboard-header #logout-btn {
+    display: none;
+  }
 }
 
 .nav-tabs .tab-btn.glass-input {
@@ -2400,6 +2489,14 @@ tbody tr:hover {
       "content";
     gap: 0;
     padding: 20px 16px 28px;
+  }
+
+  #dashboard-container.sidebar-expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #dashboard-container .dashboard-header #logout-btn {
+    display: block;
   }
 
   #dashboard-container .dashboard-header {

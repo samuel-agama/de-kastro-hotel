@@ -275,6 +275,10 @@
         display: none !important;
       }
 
+      #dashboard-container .nav-tabs {
+        display: none !important;
+      }
+
       #accounting-report .accounting-print-only {
         display: block !important;
       }
@@ -337,16 +341,26 @@
         <img src="Images/logo.png" alt="">
         <span>De Kastro</span>
       </div>
-      <button type="button" class="tab-btn btn-solid" id="tab-analytics">Overview</button>
-      <button type="button" class="tab-btn btn-solid" id="tab-bookings">
-        Active Bookings <span id="notification-badge" class="notification-badge" aria-live="polite">0</span>
+      <button type="button" class="tab-btn btn-solid" id="tab-analytics" aria-label="Overview" title="Overview">
+        <span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Overview</span>
       </button>
-      <button type="button" class="tab-btn glass-input" id="tab-housekeeping">Housekeeping Status</button>
-      <button type="button" class="tab-btn glass-input" id="tab-inquiries">
-        Customer Inquiries <span id="inquiry-badge" class="notification-badge" aria-live="polite">0</span>
+      <button type="button" class="tab-btn btn-solid" id="tab-bookings" aria-label="Active Bookings" title="Active Bookings">
+        <span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Active Bookings</span>
+        <span id="notification-badge" class="notification-badge" aria-live="polite">0</span>
       </button>
-      <button type="button" class="tab-btn glass-input" id="tab-events">
-        Event Bookings <span id="event-badge" class="notification-badge" aria-live="polite">0</span>
+      <button type="button" class="tab-btn glass-input" id="tab-housekeeping" aria-label="Housekeeping Status" title="Housekeeping Status">
+        <span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label">Housekeeping Status</span>
+      </button>
+      <button type="button" class="tab-btn glass-input" id="tab-inquiries" aria-label="Customer Inquiries" title="Customer Inquiries">
+        <span class="nav-icon" aria-hidden="true">✉</span><span class="nav-label">Customer Inquiries</span>
+        <span id="inquiry-badge" class="notification-badge" aria-live="polite">0</span>
+      </button>
+      <button type="button" class="tab-btn glass-input" id="tab-events" aria-label="Event Bookings" title="Event Bookings">
+        <span class="nav-icon" aria-hidden="true">▣</span><span class="nav-label">Event Bookings</span>
+        <span id="event-badge" class="notification-badge" aria-live="polite">0</span>
+      </button>
+      <button type="button" class="tab-btn glass-input nav-logout-btn" id="sidebar-logout-btn" aria-label="Log Out" title="Log Out">
+        <span class="nav-icon" aria-hidden="true">↪</span><span class="nav-label">Log Out</span>
       </button>
     </div>
 
@@ -630,6 +644,8 @@
     const loginForm = document.getElementById('login-form');
     const loginError = document.getElementById('login-error');
     const logoutBtn = document.getElementById('logout-btn');
+    const sidebarLogoutBtn = document.getElementById('sidebar-logout-btn');
+    const sidebarNavigation = document.querySelector('.nav-tabs');
 
     const tabBookings = document.getElementById('tab-bookings');
     const tabHousekeeping = document.getElementById('tab-housekeeping');
@@ -677,6 +693,23 @@
 
       if (tabName === 'analytics') renderAnalytics();
     }
+
+    sidebarNavigation.addEventListener('mouseenter', () => {
+      dashboardView.classList.add('sidebar-expanded');
+    });
+    sidebarNavigation.addEventListener('mouseleave', () => {
+      if (!sidebarNavigation.contains(document.activeElement)) {
+        dashboardView.classList.remove('sidebar-expanded');
+      }
+    });
+    sidebarNavigation.addEventListener('focusin', () => {
+      dashboardView.classList.add('sidebar-expanded');
+    });
+    sidebarNavigation.addEventListener('focusout', event => {
+      if (!sidebarNavigation.contains(event.relatedTarget) && !sidebarNavigation.matches(':hover')) {
+        dashboardView.classList.remove('sidebar-expanded');
+      }
+    });
 
     const mobileMenuButton = document.getElementById('mobile-menu-btn');
     const mobileMenuOverlay = document.getElementById('mobile-menu-overlay');
@@ -789,7 +822,7 @@
     });
 
     // Logout Logic
-    logoutBtn.addEventListener('click', async () => {
+    async function logOut() {
       try {
         const { error } = await _supabase.auth.signOut();
         if (error) {
@@ -815,7 +848,10 @@
       } catch (error) {
         alert(`Unable to log out: ${error.message || error}`);
       }
-    });
+    }
+
+    logoutBtn.addEventListener('click', logOut);
+    sidebarLogoutBtn.addEventListener('click', logOut);
 
     // 4. Tab Switching Logic
     tabBookings.addEventListener('click', () => switchTab('bookings', tabBookings));
