@@ -144,6 +144,28 @@
       min-width: 90px;
     }
 
+    .booking-reserved-badge {
+      display: inline-flex;
+      margin-left: 6px;
+      padding: 2px 7px;
+      border: 1px solid rgba(245, 130, 31, 0.35);
+      border-radius: 999px;
+      background: rgba(245, 130, 31, 0.12);
+      color: var(--color-brand-orange);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      vertical-align: middle;
+    }
+
+    .booking-payment-date {
+      display: block;
+      margin-top: 4px;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
+
     .booking-actions-trigger {
       min-width: 40px;
       padding: 6px 9px;
@@ -404,7 +426,7 @@
             <th>Check-out</th>
             <th>Discount</th>
             <th>Total Yield</th>
-            <th>Status</th>
+            <th>Payment / Reservation</th>
             <th>Stay Status</th>
             <th>Actions</th>
           </tr>
@@ -885,37 +907,54 @@
     };
 
     async function togglePaymentStatus(id, currentStatus, roomType) {
-      const newStatus = currentStatus === 'Paid' ? 'Pending' : 'Paid';
-      const booking = allBookings.find(record => String(record.id) === String(id));
-      const paymentUpdate = { payment_status: newStatus, is_read: true };
+      if (currentStatus !== 'Paid') return recordBookingPayment(id, roomType, false);
 
-      if (newStatus === 'Paid') {
-        let grossAmount = booking ? getBookingGrossAmount(booking) : null;
-        const nights = booking ? getBookingNightCount(booking) : 1;
-        if (grossAmount === null) {
-          if (nights === null) {
-            alert('Unable to calculate this booking total. Check the check-in and check-out dates before marking it Paid.');
-            return;
-          }
-          const cleanRoom = String(roomType || '')
-            .toLowerCase()
-            .trim()
-            .replace(/_/g, ' ')
-            .replace(/\s*room$/, '')
-            .replace(/\s+/g, ' ');
-          const fallbackRate = officialRoomRates[cleanRoom] || 35000;
-          grossAmount = Number((fallbackRate * nights).toFixed(2));
-          paymentUpdate.payment_amount = fallbackRate;
-        }
-
-        const discountAmount = booking ? getBookingDiscountAmount(booking) : 0;
-        const netAmount = Math.max(0, Number((grossAmount - discountAmount).toFixed(2)));
-        if (!confirm(`Mark this booking as Paid for ${formatAccountingCurrency(netAmount)} after discount?`)) return;
-      }
-
-      const { error } = await _supabase.from('bookings').update(paymentUpdate).eq('id', id);
+      const { error } = await _supabase.from('bookings')
+        .update({ payment_status: 'Pending', paid_at: null, is_read: true })
+        .eq('id', id);
       if (error) {
         alert(`Unable to update booking: ${error.message}`);
+        return;
+      }
+      await fetchBookings();
+    }
+
+    async function recordBookingPayment(id, roomType, isReservation) {
+      const booking = allBookings.find(record => String(record.id) === String(id));
+      let grossAmount = booking ? getBookingGrossAmount(booking) : null;
+      const nights = booking ? getBookingNightCount(booking) : 1;
+      const paymentUpdate = {
+        payment_status: 'Paid',
+        is_read: true
+      };
+
+      if (grossAmount === null) {
+        if (nights === null) {
+          alert('Unable to calculate this booking total. Check the check-in and check-out dates before marking it Paid.');
+          return;
+        }
+        const cleanRoom = String(roomType || '')
+          .toLowerCase()
+          .trim()
+          .replace(/_/g, ' ')
+          .replace(/\s*room$/, '')
+          .replace(/\s+/g, ' ');
+        const fallbackRate = officialRoomRates[cleanRoom] || 35000;
+        grossAmount = Number((fallbackRate * nights).toFixed(2));
+        paymentUpdate.payment_amount = fallbackRate;
+      }
+
+      const discountAmount = booking ? getBookingDiscountAmount(booking) : 0;
+      const netAmount = Math.max(0, Number((grossAmount - discountAmount).toFixed(2)));
+      const confirmation = isReservation
+        ? `Record an advance reservation payment of ${formatAccountingCurrency(netAmount)}? This will mark the booking Paid.`
+        : `Mark this booking as Paid for ${formatAccountingCurrency(netAmount)} after discount?`;
+      if (!confirm(confirmation)) return;
+
+      paymentUpdate.paid_at = new Date().toISOString();
+      const { error } = await _supabase.from('bookings').update(paymentUpdate).eq('id', id);
+      if (error) {
+        alert(`Unable to record booking payment: ${error.message}`);
         return;
       }
       await fetchBookings();
@@ -1040,6 +1079,27 @@
       };
     }
 
+    function formatLagosPaymentDate(value) {
+      if (!getLagosDateInfo(value)) return null;
+      const date = value instanceof Date ? value : new Date(value);
+      const dateLabel = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Lagos',
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      }).format(date);
+      return `${dateLabel} WAT`;
+    }
+
+    function isReservedBooking(booking) {
+      return booking.payment_status === 'Paid' &&
+        (booking.stay_status || 'Upcoming') === 'Upcoming' &&
+        Boolean(formatLagosPaymentDate(booking.paid_at));
+    }
+
     function getAccountingRange(period) {
       const today = getLagosDateInfo(new Date()).key;
       const [year, month, day] = today.split('-').map(Number);
@@ -1082,6 +1142,13 @@
       return parseAccountingAmount(record.payment_amount);
     }
 
+    function getAccountingRoomType(booking) {
+      for (const value of [booking.room_type, booking.room_tier, booking.category]) {
+        if (typeof value === 'string' && value.trim()) return value.trim();
+      }
+      return 'Room';
+    }
+
     function formatAccountingCurrency(amount) {
       return new Intl.NumberFormat('en-NG', {
         style: 'currency',
@@ -1097,11 +1164,11 @@
       const range = getAccountingRange(period);
       const reportRows = [
         ...bookingRows.map(booking => ({
-          createdAt: booking.created_at,
+          createdAt: booking.payment_status === 'Paid' && booking.paid_at
+            ? booking.paid_at
+            : booking.created_at,
           fallbackDate: booking.check_in_date || booking.booking_date,
-          type: typeof booking.room_type === 'string' && booking.room_type.trim()
-            ? booking.room_type.trim()
-            : 'Room',
+          type: getAccountingRoomType(booking),
           guest: booking.guest_name || 'N/A',
           status: booking.payment_status || 'Pending',
           discountAmount: getBookingDiscountAmount(booking),
@@ -1288,6 +1355,8 @@
         const roomType = booking.room_type || getBookingRoomType(booking) || 'N/A';
         const stayStatus = booking.stay_status || 'Upcoming';
         const paymentStatus = booking.payment_status || 'Pending';
+        const paymentDateLabel = paymentStatus === 'Paid' ? formatLagosPaymentDate(booking.paid_at) : null;
+        const isReserved = isReservedBooking(booking);
         const isCheckedOut = booking.stay_status === 'Checked-Out';
         const textStyle = isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : '';
 
@@ -1324,12 +1393,17 @@
               <input type="number" class="input-field" data-booking-discount data-original-discount="${escapeHTML(discountAmount)}" value="${escapeHTML(discountAmount)}" min="0" step="0.01" aria-label="Discount amount in naira" style="display: none; width: 110px; text-align: right;">
             </td>
             <td data-label="Total Yield" style="text-align: right; color: var(--color-brand-orange); font-weight: 700;">${totalYield === null ? 'N/A' : `₦${totalYield.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`}</td>
-            <td data-label="Status"><span class="${paymentStatus === 'Paid' ? 'payment-paid-glow' : ''}" style="${paymentStatus === 'Paid' ? '' : 'color: var(--text-muted);'}">${escapeHTML(paymentStatus)}</span></td>
+            <td data-label="Payment / Reservation">
+              <span class="${paymentStatus === 'Paid' ? 'payment-paid-glow' : ''}" style="${paymentStatus === 'Paid' ? '' : 'color: var(--text-muted);'}">${escapeHTML(paymentStatus)}</span>
+              ${isReserved ? '<span class="booking-reserved-badge">Reserved</span>' : ''}
+              ${paymentDateLabel ? `<small class="booking-payment-date">Paid: ${escapeHTML(paymentDateLabel)}</small>` : ''}
+            </td>
             <td data-label="Stay Status"><strong style="color: var(--text-high);">${escapeHTML(stayStatus)}</strong></td>
             <td data-label="Actions" class="booking-actions-cell">
               <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="booking-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
               <div id="booking-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
                 <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">Pay</button>
+                ${stayStatus === 'Upcoming' && !isReserved ? `<button class="action-btn" type="button" data-booking-reserve-id="${escapeHTML(booking.id)}" data-room-type="${escapeHTML(roomType)}">Reserve</button>` : ''}
                 ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button><button class="action-btn" type="button" data-booking-discount-edit-id="${escapeHTML(booking.id)}">Edit Discount</button><button class="action-btn" type="button" data-booking-discount-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Discount</button><button class="action-btn" type="button" data-booking-discount-cancel style="display: none;">Cancel Discount Edit</button>` : ''}
                 ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
                 ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
@@ -1428,6 +1502,12 @@
       const discountCancelButton = event.target.closest('button[data-booking-discount-cancel]');
       if (discountCancelButton) {
         setBookingDiscountEditor(discountCancelButton.closest('tr'), false);
+        return;
+      }
+
+      const reserveButton = event.target.closest('button[data-booking-reserve-id]');
+      if (reserveButton) {
+        recordBookingPayment(reserveButton.dataset.bookingReserveId, reserveButton.dataset.roomType, true);
         return;
       }
 
@@ -2566,6 +2646,7 @@
             discount_amount: discountAmount,
             message: `Walk-in / Phone Booking - Room: ${selectedRoomType}`,
             payment_status: 'Paid',
+            paid_at: new Date().toISOString(),
             booking_status: 'Active',
             is_read: true
           };
