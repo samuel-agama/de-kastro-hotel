@@ -1063,7 +1063,9 @@
         ...bookingRows.map(booking => ({
           createdAt: booking.created_at,
           fallbackDate: booking.check_in_date || booking.booking_date,
-          type: 'Room',
+          type: typeof booking.room_type === 'string' && booking.room_type.trim()
+            ? booking.room_type.trim()
+            : 'Room',
           guest: booking.guest_name || 'N/A',
           status: booking.payment_status || 'Pending',
           discountAmount: getBookingDiscountAmount(booking),
@@ -1072,7 +1074,9 @@
         ...eventRows.map(event => ({
             createdAt: event.created_at,
             fallbackDate: event.event_date || event.booking_date,
-            type: 'Event',
+            type: typeof event.event_type === 'string' && event.event_type.trim()
+              ? event.event_type.trim()
+              : 'Event',
             guest: event.guest_name || 'N/A',
             status: event.payment_status || 'Pending',
             discountAmount: 0,
