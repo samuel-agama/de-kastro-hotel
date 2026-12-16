@@ -126,6 +126,44 @@
       text-transform: none;
     }
 
+    .booking-date-badges {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .booking-date-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      line-height: 1.4;
+      text-transform: none;
+      white-space: nowrap;
+    }
+
+    .booking-date-badge--reserved {
+      border-color: rgba(245, 130, 31, 0.35);
+      background: rgba(245, 130, 31, 0.12);
+      color: var(--color-brand-orange);
+    }
+
+    .booking-date-badge--upcoming {
+      border-color: rgba(96, 165, 250, 0.35);
+      background: rgba(96, 165, 250, 0.12);
+      color: #93c5fd;
+    }
+
+    .booking-date-badge--checked-in {
+      border-color: rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+    }
+
     .booking-date-indicator {
       width: 9px;
       height: 9px;
@@ -389,7 +427,7 @@
 <!-- Bookings Panel -->
     <div id="panel-bookings" class="glass-panel table-container" style="padding: 24px;">
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
-        <input type="search" id="booking-search" class="glass-input" placeholder="Search guest name or phone number..." aria-label="Search bookings" style="max-width: 350px;">
+        <input type="search" id="booking-search" class="glass-input" placeholder="Search name, phone, room, status, or dates..." aria-label="Search bookings by guest, room, status, or date" style="max-width: 350px;">
       </div>
 
       <!-- Manual Booking Entry Form for Staff -->
@@ -977,7 +1015,12 @@
       allBookings = (data || []).filter(booking => !isLegacyInquiry(booking));
       unreadCount = allBookings.filter(booking => booking.is_read === false).length;
       updateNotificationBadge();
-      renderBookings(allBookings);
+      const bookingSearch = document.getElementById('booking-search');
+      const searchQuery = bookingSearch ? bookingSearch.value.toLowerCase().trim() : '';
+      const visibleBookings = searchQuery
+        ? allBookings.filter(booking => getBookingSearchText(booking).includes(searchQuery))
+        : allBookings;
+      renderBookings(visibleBookings, searchQuery.length > 0);
       renderAnalytics();
       renderAccountingReport();
       return true;
@@ -1098,6 +1141,37 @@
       return booking.payment_status === 'Paid' &&
         (booking.stay_status || 'Upcoming') === 'Upcoming' &&
         Boolean(formatLagosPaymentDate(booking.paid_at));
+    }
+
+    function getBookingSearchText(booking) {
+      const dateValues = [
+        booking.created_at,
+        booking.booking_date,
+        booking.check_in_date,
+        booking.check_out_date,
+        booking.paid_at
+      ];
+      const searchableValues = [
+        booking.guest_name,
+        booking.guest_phone,
+        booking.room_type,
+        booking.room_tier,
+        booking.category,
+        getBookingRoomType(booking),
+        booking.room_number,
+        booking.payment_status || 'Pending',
+        booking.stay_status || 'Upcoming',
+        isReservedBooking(booking) ? 'Reserved advance reservation' : '',
+        ...dateValues,
+        ...dateValues.map(value => getLagosDateInfo(value)?.label),
+        formatLagosPaymentDate(booking.paid_at)
+      ];
+
+      return searchableValues
+        .map(value => String(value || '').trim())
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
     }
 
     function getAccountingRange(period) {
@@ -1315,6 +1389,25 @@
       const todayKey = getLagosDateInfo(new Date()).key;
       datedGroups.forEach(group => {
         const isExpanded = expandMatchingGroups || group.key === todayKey;
+        const statusCounts = [
+          {
+            label: 'Reserved',
+            count: group.bookings.filter(isReservedBooking).length,
+            className: 'reserved'
+          },
+          {
+            label: 'Upcoming',
+            count: group.bookings.filter(booking =>
+              (booking.stay_status || 'Upcoming') === 'Upcoming'
+            ).length,
+            className: 'upcoming'
+          },
+          {
+            label: 'Checked-In',
+            count: group.bookings.filter(booking => booking.stay_status === 'Checked-In').length,
+            className: 'checked-in'
+          }
+        ];
         const heading = document.createElement('tr');
         heading.className = 'booking-date-header';
         const headingCell = document.createElement('th');
@@ -1325,10 +1418,27 @@
         toggle.type = 'button';
         toggle.dataset.bookingGroupToggle = group.key;
         toggle.setAttribute('aria-expanded', String(isExpanded));
-        toggle.setAttribute('aria-label', `${group.label}, ${group.bookings.length} booking${group.bookings.length === 1 ? '' : 's'}`);
+        const statusSummary = statusCounts
+          .filter(status => status.count > 0)
+          .map(status => `${status.count} ${status.label}`)
+          .join(', ');
+        toggle.setAttribute(
+          'aria-label',
+          `${group.label}, ${group.bookings.length} booking${group.bookings.length === 1 ? '' : 's'}${statusSummary ? `. ${statusSummary}` : ''}`
+        );
 
         const label = document.createElement('span');
         label.textContent = group.label.toUpperCase();
+        const badges = document.createElement('span');
+        badges.className = 'booking-date-badges';
+        statusCounts.forEach(status => {
+          if (status.count === 0) return;
+          const badge = document.createElement('span');
+          badge.className = `booking-date-badge booking-date-badge--${status.className}`;
+          badge.textContent = `${status.label} ${status.count}`;
+          badge.setAttribute('aria-hidden', 'true');
+          badges.appendChild(badge);
+        });
         const count = document.createElement('span');
         count.className = 'booking-date-count';
         count.textContent = `${group.bookings.length} booking${group.bookings.length === 1 ? '' : 's'}`;
@@ -1336,7 +1446,7 @@
         indicator.className = 'booking-date-indicator';
         indicator.setAttribute('aria-hidden', 'true');
 
-        toggle.append(label, count, indicator);
+        toggle.append(label, badges, count, indicator);
         headingCell.appendChild(toggle);
         heading.appendChild(headingCell);
         tbody.appendChild(heading);
@@ -1830,11 +1940,7 @@
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase().trim();
-        const filtered = allBookings.filter(booking => {
-          const name = (booking.guest_name || '').toLowerCase();
-          const phone = (booking.guest_phone || '').toLowerCase();
-          return name.includes(query) || phone.includes(query);
-        });
+        const filtered = allBookings.filter(booking => getBookingSearchText(booking).includes(query));
         renderBookings(filtered, query.length > 0);
       });
     }
