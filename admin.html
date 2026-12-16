@@ -290,6 +290,10 @@
       display: none;
     }
 
+    .accounting-booked-date {
+      display: none;
+    }
+
     @media print {
       @page {
         margin: 12mm;
@@ -341,6 +345,10 @@
 
       #accounting-report .accounting-print-only {
         display: block !important;
+      }
+
+      #accounting-report .accounting-booked-date {
+        display: table-cell !important;
       }
 
       #accounting-report .accounting-summary-card {
@@ -645,6 +653,8 @@
                   <option value="week">Weekly</option>
                   <option value="month">Monthly</option>
                 </select>
+                <label for="accounting-date" class="label-sm">Date</label>
+                <input type="date" id="accounting-date" class="glass-input" style="width: auto;">
                 <button type="button" id="print-accounting-report" class="btn-solid">Print / Save PDF</button>
               </div>
             </div>
@@ -675,7 +685,8 @@
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>Type</th>
+                    <th>Room Type</th>
+                    <th class="accounting-booked-date">Booked Date</th>
                     <th>Guest / Client</th>
                     <th>Payment</th>
                     <th>Discount (₦)</th>
@@ -1174,9 +1185,8 @@
         .toLowerCase();
     }
 
-    function getAccountingRange(period) {
-      const today = getLagosDateInfo(new Date()).key;
-      const [year, month, day] = today.split('-').map(Number);
+    function getAccountingRange(period, selectedDate) {
+      const [year, month, day] = selectedDate.split('-').map(Number);
       const startDate = new Date(Date.UTC(year, month - 1, day));
       if (period === 'week') {
         startDate.setUTCDate(startDate.getUTCDate() - ((startDate.getUTCDay() + 6) % 7));
@@ -1190,7 +1200,7 @@
           String(startDate.getUTCMonth() + 1).padStart(2, '0'),
           String(startDate.getUTCDate()).padStart(2, '0')
         ].join('-'),
-        end: today
+        end: selectedDate
       };
     }
 
@@ -1260,7 +1270,10 @@
     function renderAccountingReport(bookingRows = allBookings, eventRows = allEvents) {
       const periodSelect = document.getElementById('accounting-period');
       const period = periodSelect.value;
-      const range = getAccountingRange(period);
+      const dateInput = document.getElementById('accounting-date');
+      if (!dateInput.value) dateInput.value = getLagosDateInfo(new Date()).key;
+      const selectedDate = dateInput.value;
+      const range = getAccountingRange(period, selectedDate);
       const reportRows = [
         ...bookingRows.map(booking => ({
           createdAt: booking.payment_status === 'Paid' && booking.paid_at
@@ -1268,6 +1281,8 @@
             : booking.created_at,
           fallbackDate: booking.check_in_date || booking.booking_date,
           type: getAccountingRoomType(booking),
+          bookedDate: getLagosDateInfo(booking.created_at) ||
+            getLagosDateInfo(booking.booking_date),
           guest: booking.guest_name || 'N/A',
           status: booking.payment_status || 'Pending',
           discountAmount: getBookingDiscountAmount(booking),
@@ -1279,6 +1294,7 @@
             type: typeof event.event_type === 'string' && event.event_type.trim()
               ? event.event_type.trim()
               : 'Event',
+            bookedDate: null,
             guest: event.guest_name || 'N/A',
             status: event.payment_status || 'Pending',
             discountAmount: 0,
@@ -1309,15 +1325,19 @@
         formatAccountingCurrency(overallTotal);
 
       const periodLabels = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
+      const selectedDateLabel = getLagosDateInfo(new Date(`${selectedDate}T12:00:00Z`))?.label ||
+        selectedDate;
       document.getElementById('accounting-print-title').textContent =
-        `${periodLabels[period]} Accounting Summary`;
+        period === 'day'
+          ? `${periodLabels[period]} Accounting Summary - ${selectedDateLabel}`
+          : `${periodLabels[period]} Accounting Summary through ${selectedDateLabel}`;
 
       const tbody = document.getElementById('accounting-report-body');
       tbody.replaceChildren();
       if (reportRows.length === 0) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 6;
+        cell.colSpan = 7;
         cell.textContent = 'No accounting records found for this period.';
         row.appendChild(cell);
         tbody.appendChild(row);
@@ -1329,6 +1349,7 @@
         [
           reportRow.date?.label || 'Date unavailable',
           reportRow.type,
+          reportRow.bookedDate?.label || '—',
           reportRow.guest,
           reportRow.status,
           formatAccountingCurrency(reportRow.discountAmount),
@@ -1336,7 +1357,8 @@
         ].forEach((value, index) => {
           const cell = document.createElement('td');
           cell.textContent = String(value);
-          if (index >= 4) cell.style.textAlign = 'right';
+          if (index === 2) cell.className = 'accounting-booked-date';
+          if (index >= 5) cell.style.textAlign = 'right';
           row.appendChild(cell);
         });
         tbody.appendChild(row);
@@ -2452,6 +2474,7 @@
     });
 
     document.getElementById('accounting-period').addEventListener('change', renderAccountingReport);
+    document.getElementById('accounting-date').addEventListener('change', renderAccountingReport);
     document.getElementById('print-accounting-report').addEventListener('click', prepareAndPrintAccountingReport);
 
     function getAnalyticsRange(period, referenceDate = new Date()) {
