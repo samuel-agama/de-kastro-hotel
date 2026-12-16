@@ -86,6 +86,115 @@
         display: none;
       }
     }
+
+    .booking-segment-header th {
+      padding: 14px 12px;
+      color: var(--color-brand-orange);
+      text-align: left;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .accounting-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin: 20px 0;
+    }
+
+    .accounting-summary-card {
+      padding: 16px;
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+    }
+
+    .accounting-summary-card strong {
+      display: block;
+      margin-top: 6px;
+      color: var(--color-white);
+      font-size: 20px;
+    }
+
+    #accounting-report table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    #accounting-report th,
+    #accounting-report td {
+      padding: 10px;
+      border-bottom: 1px solid var(--color-border);
+      text-align: left;
+    }
+
+    #accounting-report td:last-child,
+    #accounting-report th:last-child {
+      text-align: right;
+    }
+
+    .accounting-print-only {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        margin: 12mm;
+      }
+
+      body * {
+        visibility: hidden !important;
+      }
+
+      #dashboard-container,
+      #panel-analytics {
+        display: block !important;
+      }
+
+      #accounting-report,
+      #accounting-report * {
+        visibility: visible !important;
+      }
+
+      #accounting-report {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        padding: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        color: #111 !important;
+        background: #fff !important;
+      }
+
+      #accounting-report h2,
+      #accounting-report h3,
+      #accounting-report p,
+      #accounting-report .label-sm,
+      #accounting-report th,
+      #accounting-report td,
+      .accounting-summary-card strong {
+        color: #111 !important;
+      }
+
+      #accounting-report .accounting-report-controls {
+        display: none !important;
+      }
+
+      #accounting-report .accounting-print-only {
+        display: block !important;
+      }
+
+      #accounting-report .accounting-summary-card {
+        border-color: #bbb !important;
+        break-inside: avoid;
+      }
+
+      #accounting-report th,
+      #accounting-report td {
+        border-color: #bbb !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -151,6 +260,9 @@
     <div id="panel-bookings" class="glass-panel table-container" style="padding: 24px;">
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
         <input type="search" id="booking-search" class="glass-input" placeholder="Search guest name or phone number..." aria-label="Search bookings" style="max-width: 350px;">
+        <select id="booking-segment-filter" class="glass-input" aria-label="Filter bookings by creation date" style="max-width: 300px; margin-left: 8px;">
+          <option value="all">All dates (0)</option>
+        </select>
       </div>
 
       <!-- Manual Booking Entry Form for Staff -->
@@ -331,6 +443,7 @@
               <div id="kpi-events-revenue" style="font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--color-white);">₦0</div>
             </div>
           </div>
+
         </div>
 
         <div class="glass-panel" style="padding: 24px; background: var(--color-brand-orange); border: none;">
@@ -347,6 +460,52 @@
           </div>
         </div>
       </div>
+          <section id="accounting-report" class="glass-panel" style="padding: 24px; margin-top: 20px;">
+            <div class="accounting-report-controls" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+              <h3 style="font-size: 18px; margin: 0; font-weight: 600;">Accounting Report</h3>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <label for="accounting-period" class="label-sm">Period</label>
+                <select id="accounting-period" class="glass-input" style="width: auto;">
+                  <option value="week">This Week</option>
+                  <option value="month">This Month</option>
+                  <option value="all">All</option>
+                </select>
+                <button type="button" id="print-accounting-report" class="btn-solid">Print / Save PDF</button>
+              </div>
+            </div>
+            <div class="accounting-print-only">
+              <h2>De Kastro Hotel</h2>
+              <h3 id="accounting-print-title">Accounting Summary</h3>
+            </div>
+            <div class="accounting-summary-grid" aria-live="polite">
+              <div class="accounting-summary-card">
+                <span class="label-sm">Paid</span>
+                <strong id="accounting-paid-total">₦0.00</strong>
+              </div>
+              <div class="accounting-summary-card">
+                <span class="label-sm">Pending</span>
+                <strong id="accounting-pending-total">₦0.00</strong>
+              </div>
+              <div class="accounting-summary-card">
+                <span class="label-sm">Overall Yield</span>
+                <strong id="accounting-overall-total">₦0.00</strong>
+              </div>
+            </div>
+            <div style="overflow-x: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Guest / Client</th>
+                    <th>Payment</th>
+                    <th>Yield (₦)</th>
+                  </tr>
+                </thead>
+                <tbody id="accounting-report-body"></tbody>
+              </table>
+            </div>
+          </section>
     </div>
   </div>
 
@@ -382,6 +541,7 @@
     let allInquiries = [];
     let allBookings = [];
     let allEvents = [];
+    let bookingSegmentFilter = 'all';
 
     function isLegacyInquiry(booking) {
       return typeof booking.message === 'string' &&
@@ -626,6 +786,7 @@
       updateNotificationBadge();
       renderBookings(allBookings);
       renderAnalytics();
+      renderAccountingReport();
     }
 
     function updateNotificationBadge() {
@@ -669,17 +830,242 @@
       return Number((nightlyRate * nights).toFixed(2));
     }
 
+    function getLagosDateInfo(value) {
+      if (value === null || value === undefined || value === '') return null;
+      let date;
+      try {
+        date = value instanceof Date ? value : new Date(value);
+      } catch {
+        return null;
+      }
+      if (Number.isNaN(date.getTime())) return null;
+
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Lagos',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(date);
+      const dateParts = Object.fromEntries(parts.map(part => [part.type, part.value]));
+      return {
+        key: `${dateParts.year}-${dateParts.month}-${dateParts.day}`,
+        label: new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Africa/Lagos',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        }).format(date)
+      };
+    }
+
+    function getLagosTodayAndYesterday() {
+      const today = getLagosDateInfo(new Date()).key;
+      const [year, month, day] = today.split('-').map(Number);
+      const yesterdayDate = new Date(Date.UTC(year, month - 1, day) - 86400000);
+      const yesterday = [
+        yesterdayDate.getUTCFullYear(),
+        String(yesterdayDate.getUTCMonth() + 1).padStart(2, '0'),
+        String(yesterdayDate.getUTCDate()).padStart(2, '0')
+      ].join('-');
+      return { today, yesterday };
+    }
+
+    function getAccountingRange(period) {
+      if (period === 'all') return null;
+
+      const { today } = getLagosTodayAndYesterday();
+      const [year, month, day] = today.split('-').map(Number);
+      const startDate = new Date(Date.UTC(year, month - 1, day));
+      if (period === 'week') {
+        startDate.setUTCDate(startDate.getUTCDate() - ((startDate.getUTCDay() + 6) % 7));
+      } else {
+        startDate.setUTCDate(1);
+      }
+
+      return {
+        start: [
+          startDate.getUTCFullYear(),
+          String(startDate.getUTCMonth() + 1).padStart(2, '0'),
+          String(startDate.getUTCDate()).padStart(2, '0')
+        ].join('-'),
+        end: today
+      };
+    }
+
+    function formatAccountingCurrency(amount) {
+      return new Intl.NumberFormat('en-NG', {
+        style: 'currency',
+        currency: 'NGN',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(amount);
+    }
+
+    function renderAccountingReport() {
+      const periodSelect = document.getElementById('accounting-period');
+      const period = periodSelect.value;
+      const range = getAccountingRange(period);
+      const reportRows = [
+        ...allBookings.map(booking => ({
+          createdAt: booking.created_at,
+          type: 'Room',
+          guest: booking.guest_name || 'N/A',
+          status: booking.payment_status || 'Pending',
+          amount: getBookingTotalYield(booking)
+        })),
+        ...allEvents.map(event => {
+          const amount = Number(event.payment_amount);
+          return {
+            createdAt: event.created_at,
+            type: 'Event',
+            guest: event.guest_name || 'N/A',
+            status: event.payment_status || 'Pending',
+            amount: Number.isFinite(amount) && amount >= 0 ? amount : null
+          };
+        })
+      ].map(row => ({ ...row, date: getLagosDateInfo(row.createdAt) }))
+        .filter(row => !range || (row.date && row.date.key >= range.start && row.date.key <= range.end))
+        .sort((a, b) => {
+          if (!a.date) return b.date ? 1 : 0;
+          if (!b.date) return -1;
+          return b.date.key.localeCompare(a.date.key);
+        });
+
+      const sumForStatus = status => reportRows.reduce((total, row) =>
+        row.status === status ? total + (row.amount ?? 0) : total, 0);
+      const overallTotal = reportRows.reduce((total, row) => total + (row.amount ?? 0), 0);
+      document.getElementById('accounting-paid-total').textContent =
+        formatAccountingCurrency(sumForStatus('Paid'));
+      document.getElementById('accounting-pending-total').textContent =
+        formatAccountingCurrency(sumForStatus('Pending'));
+      document.getElementById('accounting-overall-total').textContent =
+        formatAccountingCurrency(overallTotal);
+
+      const periodLabels = { week: 'This Week', month: 'This Month', all: 'All' };
+      document.getElementById('accounting-print-title').textContent =
+        `${periodLabels[period]} Accounting Summary`;
+
+      const tbody = document.getElementById('accounting-report-body');
+      tbody.replaceChildren();
+      if (reportRows.length === 0) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.textContent = 'No accounting records found for this period.';
+        row.appendChild(cell);
+        tbody.appendChild(row);
+        return;
+      }
+
+      reportRows.forEach(reportRow => {
+        const row = document.createElement('tr');
+        [
+          reportRow.date?.label || 'Date unavailable',
+          reportRow.type,
+          reportRow.guest,
+          reportRow.status,
+          reportRow.amount === null ? 'N/A' : formatAccountingCurrency(reportRow.amount)
+        ].forEach((value, index) => {
+          const cell = document.createElement('td');
+          cell.textContent = String(value);
+          if (index === 4) cell.style.textAlign = 'right';
+          row.appendChild(cell);
+        });
+        tbody.appendChild(row);
+      });
+    }
+
+    function getBookingDateGroups(bookings) {
+      const { today, yesterday } = getLagosTodayAndYesterday();
+      const groups = new Map();
+
+      bookings.forEach(booking => {
+        const dateInfo = getLagosDateInfo(booking.created_at);
+        let key;
+        let label;
+        if (!dateInfo) {
+          key = 'unavailable';
+          label = 'Date unavailable';
+        } else if (dateInfo.key === today) {
+          key = 'today';
+          label = 'Today';
+        } else if (dateInfo.key === yesterday) {
+          key = 'yesterday';
+          label = 'Yesterday';
+        } else {
+          key = `date:${dateInfo.key}`;
+          label = dateInfo.label;
+        }
+
+        if (!groups.has(key)) groups.set(key, { key, label, dateKey: dateInfo?.key || '', bookings: [] });
+        groups.get(key).bookings.push(booking);
+      });
+
+      return [...groups.values()].sort((a, b) => {
+        const rank = key => key === 'today' ? 0 : key === 'yesterday' ? 1 : key === 'unavailable' ? 3 : 2;
+        const rankDifference = rank(a.key) - rank(b.key);
+        if (rankDifference) return rankDifference;
+        if (a.dateKey !== b.dateKey) return b.dateKey.localeCompare(a.dateKey);
+        return 0;
+      });
+    }
+
+    function updateBookingSegmentFilter(groups) {
+      const filter = document.getElementById('booking-segment-filter');
+      const counts = new Map(groups.map(group => [group.key, group.bookings.length]));
+      const options = [
+        { key: 'all', label: `All dates (${groups.reduce((total, group) => total + group.bookings.length, 0)})` },
+        { key: 'today', label: `Today (${counts.get('today') || 0})` },
+        { key: 'yesterday', label: `Yesterday (${counts.get('yesterday') || 0})` }
+      ];
+      groups.filter(group => group.key.startsWith('date:')).forEach(group => {
+        options.push({ key: group.key, label: `${group.label} (${group.bookings.length})` });
+      });
+      if (counts.has('unavailable')) {
+        options.push({ key: 'unavailable', label: `Date unavailable (${counts.get('unavailable')})` });
+      }
+      if (
+        bookingSegmentFilter.startsWith('date:') &&
+        !options.some(option => option.key === bookingSegmentFilter)
+      ) {
+        options.push({ key: bookingSegmentFilter, label: `${bookingSegmentFilter.slice(5)} (0)` });
+      }
+
+      filter.replaceChildren(...options.map(({ key, label }) => {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = label;
+        return option;
+      }));
+      filter.value = bookingSegmentFilter;
+    }
+
     // Render helper function for tables & search
     function renderBookings(bookingsToRender) {
       const tbody = document.getElementById('bookings-table-body');
-      tbody.innerHTML = '';
+      const groups = getBookingDateGroups(bookingsToRender);
+      updateBookingSegmentFilter(groups);
+      tbody.replaceChildren();
 
-      if (bookingsToRender.length === 0) {
+      const visibleGroups = bookingSegmentFilter === 'all'
+        ? groups
+        : groups.filter(group => group.key === bookingSegmentFilter);
+      if (visibleGroups.length === 0) {
         tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">No matching bookings found.</td></tr>';
         return;
       }
 
-      bookingsToRender.forEach(booking => {
+      visibleGroups.forEach(group => {
+        const heading = document.createElement('tr');
+        heading.className = 'booking-segment-header';
+        const headingCell = document.createElement('th');
+        headingCell.colSpan = 10;
+        headingCell.scope = 'rowgroup';
+        headingCell.textContent = `${group.label} (${group.bookings.length})`;
+        heading.appendChild(headingCell);
+        tbody.appendChild(heading);
+
+        group.bookings.forEach(booking => {
         const totalYield = getBookingTotalYield(booking);
         const isUnread = booking.is_read === false;
         const roomType = booking.room_type || getBookingRoomType(booking) || 'N/A';
@@ -688,7 +1074,7 @@
         const isCheckedOut = booking.stay_status === 'Checked-Out';
         const textStyle = isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : '';
 
-        tbody.innerHTML += `
+        tbody.insertAdjacentHTML('beforeend', `
           <tr class="${isUnread ? 'unread-booking' : ''}" style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
             <td data-label="Guest Name">
               <strong style="${textStyle}">${escapeHTML(booking.guest_name || 'N/A')}</strong>
@@ -721,7 +1107,8 @@
               ${isUnread ? `<button class="action-btn" type="button" style="border-color: var(--color-brand-orange); color: var(--color-brand-orange); margin-left: 6px;" data-booking-read-id="${escapeHTML(booking.id)}">Mark Read</button>` : ''}
             </td>
           </tr>
-        `;
+        `);
+        });
       });
     }
 
@@ -885,6 +1272,7 @@
 
     // Real-Time Search Listener
     const searchInput = document.getElementById('booking-search');
+    const bookingSegmentSelect = document.getElementById('booking-segment-filter');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase().trim();
@@ -896,6 +1284,14 @@
         renderBookings(filtered);
       });
     }
+    bookingSegmentSelect.addEventListener('change', () => {
+      bookingSegmentFilter = bookingSegmentSelect.value;
+      const query = searchInput.value.toLowerCase().trim();
+      renderBookings(allBookings.filter(booking =>
+        String(booking.guest_name || '').toLowerCase().includes(query) ||
+        String(booking.guest_phone || '').toLowerCase().includes(query)
+      ));
+    });
 
     async function fetchInquiries() {
       const [inquiriesResult, legacyResult] = await Promise.all([
@@ -980,6 +1376,7 @@
       badge.style.display = unreadEvents > 0 ? 'inline-block' : 'none';
       renderEvents(allEvents);
       renderAnalytics();
+      renderAccountingReport();
     }
 
     function renderEvents(eventsToRender) {
@@ -1375,6 +1772,9 @@
         renderAnalytics();
       });
     });
+
+    document.getElementById('accounting-period').addEventListener('change', renderAccountingReport);
+    document.getElementById('print-accounting-report').addEventListener('click', () => window.print());
 
     function getAnalyticsRange(period, referenceDate = new Date()) {
       const start = new Date(referenceDate);
