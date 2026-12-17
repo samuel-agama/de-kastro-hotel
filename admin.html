@@ -266,6 +266,19 @@
       background: rgba(0, 0, 0, 0.72);
     }
 
+    #booking-reservation-dialog {
+      max-width: 90vw;
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      color: var(--color-white);
+      background: var(--color-bg-surface);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    #booking-reservation-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.72);
+    }
+
     .accounting-summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -308,7 +321,7 @@
     }
 
     .accounting-booked-date {
-      display: none;
+      display: table-cell;
     }
 
     @media print {
@@ -782,6 +795,20 @@
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
           <button type="button" id="cancel-reservation-edit" class="action-btn">Cancel</button>
           <button type="submit" class="btn-solid">Save Changes</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="booking-reservation-dialog" aria-labelledby="booking-reservation-title">
+      <form id="booking-reservation-form" style="min-width: min(440px, 85vw);">
+        <h2 id="booking-reservation-title" style="margin-top: 0;">Pay / Reserve</h2>
+        <p id="booking-reservation-description" class="label-sm"></p>
+        <label class="label-sm" for="booking-reservation-date">Actual payment / reservation date (WAT)
+          <input type="date" id="booking-reservation-date" class="input-field" required>
+        </label>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+          <button type="button" id="cancel-booking-reservation" class="action-btn">Cancel</button>
+          <button type="submit" class="btn-solid">Save as Reserved</button>
         </div>
       </form>
     </dialog>
@@ -1282,6 +1309,9 @@
       if (!confirm(confirmation)) return;
 
       paymentUpdate.paid_at = new Date().toISOString();
+      if (booking && isReservationPayment(booking)) {
+        paymentUpdate.reserved_at = paymentUpdate.paid_at;
+      }
       const { error } = await _supabase.from('bookings').update(paymentUpdate).eq('id', id);
       if (error) {
         alert(`Unable to record booking payment: ${error.message}`);
@@ -1289,6 +1319,85 @@
       }
       await fetchBookings();
     }
+
+    const bookingReservationDialog = document.getElementById('booking-reservation-dialog');
+    const bookingReservationForm = document.getElementById('booking-reservation-form');
+
+    function openBookingReservation(id) {
+      const booking = allBookings.find(record =>
+        String(record.id) === String(id) && record.is_reservation !== true
+      );
+      if (!booking) {
+        alert('This booking is no longer available to reserve. Refresh the Bookings tab and try again.');
+        return;
+      }
+
+      const amount = getBookingTotalYield(booking);
+      if (amount === null) {
+        alert('Unable to calculate this booking total. Check its dates and rate before marking it Reserved.');
+        return;
+      }
+      bookingReservationForm.dataset.bookingId = booking.id;
+      document.getElementById('booking-reservation-date').value = '';
+      document.getElementById('booking-reservation-description').textContent =
+        `This records ${formatAccountingCurrency(amount)} as a reservation payment using the actual date you enter.`;
+      bookingReservationDialog.showModal();
+    }
+
+    document.getElementById('cancel-booking-reservation')
+      .addEventListener('click', () => bookingReservationDialog.close());
+
+    bookingReservationForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const dateValue = document.getElementById('booking-reservation-date').value;
+      const paymentDate = dateValue ? new Date(`${dateValue}T12:00:00+01:00`) : null;
+      if (!paymentDate || Number.isNaN(paymentDate.getTime()) ||
+          getLagosDateInfo(paymentDate)?.key !== dateValue) {
+        alert('Choose a valid actual payment or reservation date in WAT.');
+        return;
+      }
+
+      const saveButton = bookingReservationForm.querySelector('button[type="submit"]');
+      saveButton.disabled = true;
+      try {
+        const bookingId = bookingReservationForm.dataset.bookingId;
+        const booking = allBookings.find(record =>
+          String(record.id) === String(bookingId) && record.is_reservation !== true
+        );
+        if (!booking) {
+          alert('Unable to verify this booking. Refresh the table and try again.');
+          return;
+        }
+
+        const reservedAt = paymentDate.toISOString();
+        const { error } = await _supabase
+          .from('bookings')
+          .update({
+            payment_status: 'Paid',
+            paid_at: reservedAt,
+            reserved_at: reservedAt,
+            is_reservation: true,
+            is_read: true
+          })
+          .eq('id', bookingId);
+        if (error) {
+          alert(`Unable to record reservation payment: ${error.message}`);
+          return;
+        }
+
+        bookingReservationDialog.close();
+        if (!await fetchBookings()) {
+          alert('Reservation payment was saved, but the admin views could not be refreshed. Please reload the page.');
+          return;
+        }
+        alert('Booking marked as Reserved using the recorded payment date.');
+      } catch (error) {
+        console.error('Unable to record reservation payment:', error);
+        alert(`Unable to record reservation payment: ${error.message || error}`);
+      } finally {
+        saveButton.disabled = false;
+      }
+    });
 
     let allRooms = [];
     let unreadCount = 0;
@@ -1368,20 +1477,17 @@
     }
 
     function getBookingGrossAmount(booking) {
-      if (booking.is_reservation === true) {
-        const nightlyRate = parseAccountingAmount(booking.payment_amount);
-        const nights = getBookingNightCount(booking);
-        if (nightlyRate !== null && nights !== null) {
-          return Number((nightlyRate * nights).toFixed(2));
-        }
-      }
-
       for (const value of [booking.total_yield, booking.amount]) {
         const amount = parseAccountingAmount(value);
         if (amount !== null) return amount;
       }
 
       const paymentAmount = parseAccountingAmount(booking.payment_amount);
+      if (booking.is_reservation === true && paymentAmount !== null) {
+        const nights = getBookingNightCount(booking);
+        return nights === null ? null : Number((paymentAmount * nights).toFixed(2));
+      }
+
       if (paymentAmount !== null && paymentAmount > 0) {
         const nights = getBookingNightCount(booking);
         return nights === null ? null : Number((paymentAmount * nights).toFixed(2));
@@ -1497,6 +1603,7 @@
       const dateValues = [
         booking.created_at,
         booking.booking_date,
+        booking.reserved_at,
         booking.check_in_date,
         booking.check_out_date,
         booking.paid_at
@@ -1623,8 +1730,9 @@
           type: getAccountingRoomType(booking),
           isReservation: isReservationPayment(booking),
           bookedDate: getLagosDateInfo(booking.reserved_at) ||
-            getLagosDateInfo(booking.created_at) ||
-            getLagosDateInfo(booking.booking_date),
+            getLagosDateInfo(booking.paid_at) ||
+            getLagosDateInfo(booking.booking_date) ||
+            getLagosDateInfo(booking.created_at),
           guest: booking.guest_name || 'N/A',
           status: booking.payment_status || 'Pending',
           discountAmount: getBookingDiscountAmount(booking),
@@ -1939,7 +2047,8 @@
 
     function getReservationDateInfo(booking) {
       return getLagosDateInfo(
-        booking.reserved_at || booking.paid_at || booking.created_at || booking.check_in_date
+        booking.reserved_at || booking.paid_at || booking.booking_date ||
+        booking.created_at || booking.check_in_date
       );
     }
 
@@ -1947,6 +2056,7 @@
       const dateValues = [
         booking.reserved_at,
         booking.paid_at,
+        booking.booking_date,
         booking.created_at,
         booking.check_in_date,
         booking.check_out_date
@@ -2037,7 +2147,9 @@
 
     function appendReservationRow(tbody, booking, dateGroupKey = null) {
       const roomType = getAccountingRoomType(booking);
-      const paymentDate = booking.reserved_at || booking.paid_at || booking.created_at;
+      const paymentDate = booking.reserved_at || booking.paid_at ||
+        booking.booking_date || booking.created_at;
+      const reservedDate = getLagosDateInfo(paymentDate);
       const rate = parseAccountingAmount(booking.payment_amount);
       const totalYield = getBookingTotalYield(booking);
       const isCheckedOut = booking.stay_status === 'Checked-Out';
@@ -2057,13 +2169,14 @@
           </td>
           <td data-label="Rate / Night">${rate === null ? 'N/A' : formatAccountingCurrency(rate)}</td>
           <td data-label="Discount" style="text-align: right;">${formatAccountingCurrency(getBookingDiscountAmount(booking))}</td>
-          <td data-label="Reservation Date">${escapeHTML(formatBookingDate(paymentDate))}</td>
+          <td data-label="Reservation Date">${reservedDate ? `Reserved on ${escapeHTML(reservedDate.label)}` : 'Date unavailable'}</td>
           <td data-label="Total Yield" style="text-align: right; color: var(--color-brand-orange); font-weight: 700;">${totalYield === null ? 'N/A' : formatAccountingCurrency(totalYield)}</td>
           <td data-label="Actions" class="booking-actions-cell">
             <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="reservation-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'reservation')}">•••</button>
             <div id="reservation-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Reservation actions" hidden>
               <button class="action-btn" type="button" data-reservation-convert-id="${escapeHTML(booking.id)}">Convert to Active Booking / Check-In</button>
               <button class="action-btn" type="button" data-reservation-edit-id="${escapeHTML(booking.id)}">Edit Reservation</button>
+              <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(booking.payment_status || 'Pending')}" data-room-type="${escapeHTML(roomType)}">${isPaidStatus(booking.payment_status) ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
               <button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button>
               <button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button>
               <button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button>
@@ -2128,6 +2241,7 @@
               <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="booking-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
               <div id="booking-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
                 <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">${isPaid ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
+                <button class="action-btn" type="button" data-booking-reserve-id="${escapeHTML(booking.id)}">Pay / Reserve with Actual Date</button>
                 ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button><button class="action-btn" type="button" data-booking-discount-edit-id="${escapeHTML(booking.id)}">Edit Discount</button><button class="action-btn" type="button" data-booking-discount-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Discount</button><button class="action-btn" type="button" data-booking-discount-cancel style="display: none;">Cancel Discount Edit</button>` : ''}
                 ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
                 ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
@@ -2193,6 +2307,16 @@
         return;
       }
 
+      const paymentButton = event.target.closest('button[data-booking-payment-id]');
+      if (paymentButton) {
+        togglePaymentStatus(
+          paymentButton.dataset.bookingPaymentId,
+          paymentButton.dataset.paymentStatus,
+          paymentButton.dataset.roomType
+        );
+        return;
+      }
+
       const dateEditButton = event.target.closest('button[data-booking-dates-edit-id]');
       if (dateEditButton) {
         setBookingDateEditor(dateEditButton.closest('tr'), true);
@@ -2248,6 +2372,12 @@
         return;
       }
 
+      const reserveButton = event.target.closest('button[data-booking-reserve-id]');
+      if (reserveButton) {
+        openBookingReservation(reserveButton.dataset.bookingReserveId);
+        return;
+      }
+
       const stayButton = event.target.closest('button[data-booking-stay-id]');
       if (stayButton) {
         updateStayStatus(stayButton.dataset.bookingStayId, stayButton.dataset.stayStatus);
@@ -2295,6 +2425,16 @@
       const deleteButton = event.target.closest('button[data-booking-delete-id]');
       if (deleteButton) {
         deleteBooking(deleteButton.dataset.bookingDeleteId);
+        return;
+      }
+
+      const reservationPaymentButton = event.target.closest('button[data-booking-payment-id]');
+      if (reservationPaymentButton) {
+        togglePaymentStatus(
+          reservationPaymentButton.dataset.bookingPaymentId,
+          reservationPaymentButton.dataset.paymentStatus,
+          reservationPaymentButton.dataset.roomType
+        );
         return;
       }
 
