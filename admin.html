@@ -240,6 +240,19 @@
       color: #fca5a5;
     }
 
+    #event-edit-dialog {
+      max-width: 90vw;
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      color: var(--color-white);
+      background: var(--color-bg-surface);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    #event-edit-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.72);
+    }
+
     .accounting-summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -300,12 +313,12 @@
         display: block !important;
       }
 
-      #accounting-report,
-      #accounting-report * {
+      body:not(.print-event-accounting) #accounting-report,
+      body:not(.print-event-accounting) #accounting-report * {
         visibility: visible !important;
       }
 
-      #accounting-report {
+      body:not(.print-event-accounting) #accounting-report {
         position: absolute;
         top: 0;
         left: 0;
@@ -317,17 +330,17 @@
         background: #fff !important;
       }
 
-      #accounting-report h2,
-      #accounting-report h3,
-      #accounting-report p,
-      #accounting-report .label-sm,
-      #accounting-report th,
-      #accounting-report td,
+      body:not(.print-event-accounting) #accounting-report h2,
+      body:not(.print-event-accounting) #accounting-report h3,
+      body:not(.print-event-accounting) #accounting-report p,
+      body:not(.print-event-accounting) #accounting-report .label-sm,
+      body:not(.print-event-accounting) #accounting-report th,
+      body:not(.print-event-accounting) #accounting-report td,
       .accounting-summary-card strong {
         color: #111 !important;
       }
 
-      #accounting-report .accounting-report-controls {
+      body:not(.print-event-accounting) #accounting-report .accounting-report-controls {
         display: none !important;
       }
 
@@ -335,24 +348,74 @@
         display: none !important;
       }
 
-      #accounting-report .accounting-print-only {
+      body:not(.print-event-accounting) #accounting-report .accounting-print-only {
         display: block !important;
       }
 
-      #accounting-report .accounting-booked-date {
+      body:not(.print-event-accounting) #accounting-report .accounting-booked-date {
         display: table-cell !important;
       }
 
-      #accounting-report .accounting-summary-card {
+      body:not(.print-event-accounting) #accounting-report .accounting-summary-card {
         border-color: #bbb !important;
         break-inside: avoid;
       }
 
-      #accounting-report th,
-      #accounting-report td {
+      body:not(.print-event-accounting) #accounting-report th,
+      body:not(.print-event-accounting) #accounting-report td {
         border-color: #bbb !important;
         padding: 6px;
         font-size: 11px;
+      }
+
+      body.print-event-accounting #panel-events {
+        display: block !important;
+      }
+
+      body.print-event-accounting #event-accounting-report,
+      body.print-event-accounting #event-accounting-report * {
+        visibility: visible !important;
+      }
+
+      body.print-event-accounting #event-accounting-report {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        padding: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        color: #111 !important;
+        background: #fff !important;
+      }
+
+      body.print-event-accounting #event-accounting-report .accounting-report-controls {
+        display: none !important;
+      }
+
+      body.print-event-accounting #event-accounting-report .accounting-print-only {
+        display: block !important;
+      }
+
+      body.print-event-accounting #event-accounting-report h2,
+      body.print-event-accounting #event-accounting-report h3,
+      body.print-event-accounting #event-accounting-report .label-sm,
+      body.print-event-accounting #event-accounting-report th,
+      body.print-event-accounting #event-accounting-report td,
+      body.print-event-accounting #event-accounting-report strong {
+        color: #111 !important;
+      }
+
+      body.print-event-accounting #event-accounting-report th,
+      body.print-event-accounting #event-accounting-report td {
+        border-color: #bbb !important;
+        padding: 6px;
+        font-size: 11px;
+      }
+
+      body.print-event-accounting #event-accounting-report .accounting-summary-card {
+        border-color: #bbb !important;
+        break-inside: avoid;
       }
     }
   </style>
@@ -612,7 +675,109 @@
           <tbody id="events-table-body"></tbody>
         </table>
       </div>
+      <section id="event-accounting-report" class="glass-panel" style="padding: 24px; margin-top: 40px;">
+        <div class="accounting-report-controls" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <h3 style="font-size: 18px; margin: 0; font-weight: 600;">Event Accounting</h3>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <label for="event-accounting-period" class="label-sm">Period</label>
+            <select id="event-accounting-period" class="glass-input" style="width: auto;">
+              <option value="day">Daily</option>
+              <option value="week">Weekly</option>
+              <option value="month">Monthly</option>
+            </select>
+            <label for="event-accounting-date" class="label-sm">Date</label>
+            <input type="date" id="event-accounting-date" class="glass-input" style="width: auto;">
+            <button type="button" id="print-event-accounting-report" class="btn-solid">Print / Save PDF</button>
+          </div>
+        </div>
+        <div class="accounting-print-only">
+          <h2>De Kastro Hotel</h2>
+          <h3 id="event-accounting-print-title">Event Accounting Summary</h3>
+        </div>
+        <div class="accounting-summary-grid" aria-live="polite">
+          <div class="accounting-summary-card">
+            <span class="label-sm">Event Payments</span>
+            <strong id="event-accounting-paid-total">₦0.00</strong>
+          </div>
+          <div class="accounting-summary-card">
+            <span class="label-sm">Pending Amount</span>
+            <strong id="event-accounting-pending-total">₦0.00</strong>
+          </div>
+          <div class="accounting-summary-card">
+            <span class="label-sm">Net Yield</span>
+            <strong id="event-accounting-net-total">₦0.00</strong>
+          </div>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Payment / Booking Date</th>
+                <th>Event Date</th>
+                <th>Client</th>
+                <th>Event Type</th>
+                <th>Status</th>
+                <th>Event Payments (₦)</th>
+                <th>Net Yield (₦)</th>
+              </tr>
+            </thead>
+            <tbody id="event-accounting-report-body"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
+
+    <dialog id="event-edit-dialog" aria-labelledby="event-edit-title">
+      <form id="event-edit-form" method="dialog" style="min-width: min(560px, 85vw);">
+        <h2 id="event-edit-title" style="margin-top: 0;">Edit Event Booking</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
+          <label class="label-sm">Client Name
+            <input type="text" id="edit-event-client" class="input-field" required>
+          </label>
+          <label class="label-sm">Phone Number
+            <input type="tel" id="edit-event-phone" class="input-field" required>
+          </label>
+          <label class="label-sm">Event Date
+            <input type="date" id="edit-event-date" class="input-field" required>
+          </label>
+          <label class="label-sm">Event Classification
+            <select id="edit-event-type" class="input-field" required>
+              <option value="Wedding Reception">Wedding Reception</option>
+              <option value="Corporate Event">Corporate Event</option>
+              <option value="Social Gathering">Social Gathering</option>
+            </select>
+          </label>
+          <label class="label-sm">Capacity
+            <input type="number" id="edit-event-capacity" class="input-field" min="1" step="1" required>
+          </label>
+          <label class="label-sm">Contract Value (₦)
+            <input type="number" id="edit-event-price" class="input-field" min="0.01" step="0.01" required>
+          </label>
+          <label class="label-sm">Payment Status
+            <select id="edit-event-payment-status" class="input-field" required>
+              <option value="Pending">Pending</option>
+              <option value="Paid">Paid</option>
+            </select>
+          </label>
+          <label class="label-sm">Event Status
+            <select id="edit-event-status" class="input-field" required>
+              <option value="Upcoming">Upcoming</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label class="label-sm" style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="edit-event-is-read">
+            Mark as read
+          </label>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+          <button type="button" id="cancel-event-edit" class="action-btn">Cancel</button>
+          <button type="submit" class="btn-solid">Save Changes</button>
+        </div>
+      </form>
+    </dialog>
 
     <!-- Panel 5: Performance Analytics -->
     <div id="panel-analytics" style="display: none;">
@@ -721,10 +886,6 @@
                 <strong id="accounting-booking-total">₦0.00</strong>
               </div>
               <div class="accounting-summary-card">
-                <span class="label-sm">Event Payments</span>
-                <strong id="accounting-event-total">₦0.00</strong>
-              </div>
-              <div class="accounting-summary-card">
                 <span class="label-sm">Pending Amount</span>
                 <strong id="accounting-pending-total">₦0.00</strong>
               </div>
@@ -748,7 +909,6 @@
                     <th>Status</th>
                     <th>Reservation Payments (₦)</th>
                     <th>Full Booking Payments (₦)</th>
-                    <th>Event Payments (₦)</th>
                     <th>Discount (₦)</th>
                     <th>Net Yield (₦)</th>
                   </tr>
@@ -896,7 +1056,7 @@
 
       bookingsChannel = _supabase
         .channel('public:bookings')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'bookings' }, () => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
           fetchBookings();
         })
         .subscribe(status => {
@@ -1340,7 +1500,7 @@
       }).format(amount);
     }
 
-    function renderAccountingReport(bookingRows = allBookings, eventRows = allEvents) {
+    function renderAccountingReport(bookingRows = allBookings) {
       const periodSelect = document.getElementById('accounting-period');
       const period = periodSelect.value;
       const dateInput = document.getElementById('accounting-date');
@@ -1357,7 +1517,6 @@
           fallbackDate: booking.check_in_date || booking.booking_date,
           type: getAccountingRoomType(booking),
           isReservation: isReservationPayment(booking),
-          isEvent: false,
           bookedDate: getLagosDateInfo(booking.reserved_at) ||
             getLagosDateInfo(booking.created_at) ||
             getLagosDateInfo(booking.booking_date),
@@ -1365,21 +1524,7 @@
           status: booking.payment_status || 'Pending',
           discountAmount: getBookingDiscountAmount(booking),
           amount: getAccountingAmount(booking, true)
-        })),
-        ...eventRows.map(event => ({
-            createdAt: event.created_at,
-            fallbackDate: event.event_date || event.booking_date,
-            type: typeof event.event_type === 'string' && event.event_type.trim()
-              ? event.event_type.trim()
-              : 'Event',
-            isReservation: false,
-            isEvent: true,
-            bookedDate: null,
-            guest: event.guest_name || 'N/A',
-            status: event.payment_status || 'Pending',
-            discountAmount: 0,
-            amount: getAccountingAmount(event, false)
-          }))
+        }))
       ].map(row => ({
         ...row,
         date: getLagosDateInfo(row.createdAt) || getLagosDateInfo(row.fallbackDate)
@@ -1398,11 +1543,9 @@
       const totalDiscount = reportRows.reduce((total, row) => total + row.discountAmount, 0);
       const overallTotal = reportRows.reduce((total, row) => total + (row.amount ?? 0), 0);
       document.getElementById('accounting-reservation-total').textContent =
-        formatAccountingCurrency(sumPaidByCategory(row => row.isReservation && !row.isEvent));
+        formatAccountingCurrency(sumPaidByCategory(row => row.isReservation));
       document.getElementById('accounting-booking-total').textContent =
-        formatAccountingCurrency(sumPaidByCategory(row => !row.isReservation && !row.isEvent));
-      document.getElementById('accounting-event-total').textContent =
-        formatAccountingCurrency(sumPaidByCategory(row => row.isEvent));
+        formatAccountingCurrency(sumPaidByCategory(row => !row.isReservation));
       document.getElementById('accounting-pending-total').textContent =
         formatAccountingCurrency(sumForStatus('Pending'));
       document.getElementById('accounting-discount-total').textContent =
@@ -1423,7 +1566,7 @@
       if (reportRows.length === 0) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 10;
+        cell.colSpan = 9;
         cell.textContent = 'No accounting records found for this period.';
         row.appendChild(cell);
         tbody.appendChild(row);
@@ -1438,13 +1581,10 @@
           reportRow.bookedDate?.label || '—',
           reportRow.guest,
           reportRow.status,
-          reportRow.isReservation && !reportRow.isEvent && reportRow.status === 'Paid'
+          reportRow.isReservation && reportRow.status === 'Paid'
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
-          !reportRow.isReservation && !reportRow.isEvent && reportRow.status === 'Paid'
-            ? formatAccountingCurrency(reportRow.amount ?? 0)
-            : '—',
-          reportRow.isEvent && reportRow.status === 'Paid'
+          !reportRow.isReservation && reportRow.status === 'Paid'
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
           formatAccountingCurrency(reportRow.discountAmount),
@@ -1465,26 +1605,109 @@
       printButton.disabled = true;
 
       try {
-        const [bookingsResult, eventsResult] = await Promise.all([
-          _supabase.from('bookings').select('*').order('id', { ascending: false }),
-          _supabase.from('event_bookings').select('*')
-        ]);
+        const bookingsResult = await _supabase.from('bookings').select('*').order('id', { ascending: false });
         if (bookingsResult.error) {
           throw new Error(`Unable to load bookings: ${bookingsResult.error.message}`);
         }
-        if (eventsResult.error) {
-          throw new Error(`Unable to load event bookings: ${eventsResult.error.message}`);
-        }
 
         allBookings = (bookingsResult.data || []).filter(booking => !isLegacyInquiry(booking));
-        allEvents = eventsResult.data || [];
-        renderAccountingReport(allBookings, allEvents);
+        renderAccountingReport(allBookings);
         await new Promise(resolve => requestAnimationFrame(resolve));
         window.print();
       } catch (error) {
         console.error('Unable to prepare accounting report:', error);
         alert(`Unable to prepare accounting report: ${error.message || error}`);
       } finally {
+        printButton.disabled = false;
+      }
+    }
+
+    function renderEventAccountingReport(eventRows = allEvents) {
+      const periodSelect = document.getElementById('event-accounting-period');
+      const dateInput = document.getElementById('event-accounting-date');
+      if (!dateInput.value) dateInput.value = getLagosDateInfo(new Date()).key;
+      const range = getAccountingRange(periodSelect.value, dateInput.value);
+      const reportRows = eventRows
+        .map(event => ({
+          date: getLagosDateInfo(event.created_at) || getLagosDateInfo(event.event_date || event.booking_date),
+          eventDate: getLagosDateInfo(event.event_date),
+          guest: event.guest_name || 'N/A',
+          type: event.event_type || 'Event',
+          status: event.payment_status || 'Pending',
+          amount: getAccountingAmount(event, false) ?? 0
+        }))
+        .filter(row => row.date && row.date.key >= range.start && row.date.key <= range.end)
+        .sort((a, b) => b.date.key.localeCompare(a.date.key));
+
+      const sumForStatus = status => reportRows.reduce((total, row) =>
+        row.status === status ? total + row.amount : total, 0);
+      const netTotal = reportRows.reduce((total, row) => total + row.amount, 0);
+      document.getElementById('event-accounting-paid-total').textContent =
+        formatAccountingCurrency(sumForStatus('Paid'));
+      document.getElementById('event-accounting-pending-total').textContent =
+        formatAccountingCurrency(sumForStatus('Pending'));
+      document.getElementById('event-accounting-net-total').textContent =
+        formatAccountingCurrency(netTotal);
+
+      const periodLabels = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
+      const selectedDateLabel = getLagosDateInfo(new Date(`${dateInput.value}T12:00:00Z`))?.label ||
+        dateInput.value;
+      document.getElementById('event-accounting-print-title').textContent =
+        periodSelect.value === 'day'
+          ? `${periodLabels[periodSelect.value]} Event Accounting Summary - ${selectedDateLabel}`
+          : `${periodLabels[periodSelect.value]} Event Accounting Summary through ${selectedDateLabel}`;
+
+      const tbody = document.getElementById('event-accounting-report-body');
+      tbody.replaceChildren();
+      if (reportRows.length === 0) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 7;
+        cell.textContent = 'No event accounting records found for this period.';
+        row.appendChild(cell);
+        tbody.appendChild(row);
+        return;
+      }
+
+      reportRows.forEach(reportRow => {
+        const row = document.createElement('tr');
+        [
+          reportRow.date.label,
+          reportRow.eventDate?.label || 'TBD',
+          reportRow.guest,
+          reportRow.type,
+          reportRow.status,
+          reportRow.status === 'Paid' ? formatAccountingCurrency(reportRow.amount) : '—',
+          formatAccountingCurrency(reportRow.amount)
+        ].forEach((value, index) => {
+          const cell = document.createElement('td');
+          cell.textContent = String(value);
+          if (index >= 5) cell.style.textAlign = 'right';
+          row.appendChild(cell);
+        });
+        tbody.appendChild(row);
+      });
+    }
+
+    async function prepareAndPrintEventAccountingReport() {
+      const printButton = document.getElementById('print-event-accounting-report');
+      printButton.disabled = true;
+      try {
+        const { data, error } = await _supabase
+          .from('event_bookings')
+          .select('*')
+          .order('event_date', { ascending: true });
+        if (error) throw new Error(`Unable to load event bookings: ${error.message}`);
+        allEvents = data || [];
+        renderEventAccountingReport(allEvents);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        document.body.classList.add('print-event-accounting');
+        window.print();
+      } catch (error) {
+        console.error('Unable to prepare event accounting report:', error);
+        alert(`Unable to prepare event accounting report: ${error.message || error}`);
+      } finally {
+        document.body.classList.remove('print-event-accounting');
         printButton.disabled = false;
       }
     }
@@ -1565,7 +1788,7 @@
         );
 
         const label = document.createElement('span');
-        label.textContent = group.label.toUpperCase();
+        label.textContent = group.label;
         const badges = document.createElement('span');
         badges.className = 'booking-date-badges';
         statusCounts.forEach(status => {
@@ -2601,7 +2824,7 @@
         console.error('Error fetching event bookings:', error);
         tbody.innerHTML =
           '<tr><td colspan="9" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load event bookings. Check the console for details.</td></tr>';
-        return;
+        return false;
       }
 
       allEvents = data || [];
@@ -2611,7 +2834,8 @@
       badge.style.display = unreadEvents > 0 ? 'inline-block' : 'none';
       renderEvents(allEvents);
       renderAnalytics();
-      renderAccountingReport();
+      renderEventAccountingReport();
+      return true;
     }
 
     function renderEvents(eventsToRender) {
@@ -2637,6 +2861,7 @@
           ? 'text-decoration: line-through; color: var(--text-muted);'
           : '';
         const row = document.createElement('tr');
+        row.dataset.eventId = event.id;
         if (isUnread) row.className = 'unread-booking';
         if (isCompleted) row.style.opacity = '0.5';
 
@@ -2696,48 +2921,176 @@
 
         const actionsCell = document.createElement('td');
         actionsCell.dataset.label = 'Actions';
-        const paymentButton = document.createElement('button');
-        paymentButton.type = 'button';
-        paymentButton.className = 'action-btn';
-        paymentButton.textContent = 'Manage Price / Pay';
-        paymentButton.addEventListener('click', () =>
-          toggleEventPayment(event.id, event.payment_status, event.payment_amount)
-        );
-        actionsCell.appendChild(paymentButton);
-
-        if (!isCompleted) {
-          const concludeButton = document.createElement('button');
-          concludeButton.type = 'button';
-          concludeButton.className = 'action-btn';
-          concludeButton.style.cssText = 'border-color: var(--text-muted); color: var(--text-muted); margin-left: 6px;';
-          concludeButton.textContent = 'Conclude';
-          concludeButton.addEventListener('click', () => updateEventStatus(event.id, 'Completed'));
-          actionsCell.appendChild(concludeButton);
-        }
-
-        if (event.payment_status === 'Paid') {
-          const pendingButton = document.createElement('button');
-          pendingButton.type = 'button';
-          pendingButton.className = 'action-btn';
-          pendingButton.style.marginLeft = '6px';
-          pendingButton.textContent = 'Mark Pending';
-          pendingButton.addEventListener('click', () => markEventPending(event.id));
-          actionsCell.appendChild(pendingButton);
-        }
-
-        if (isUnread) {
-          const readButton = document.createElement('button');
-          readButton.type = 'button';
-          readButton.className = 'action-btn';
-          readButton.style.cssText = 'border-color: var(--color-brand-orange); color: var(--color-brand-orange); margin-left: 6px;';
-          readButton.textContent = 'Mark Read';
-          readButton.addEventListener('click', () => markEventRead(event.id));
-          actionsCell.appendChild(readButton);
-        }
+        const actionCell = document.createElement('div');
+        actionCell.className = 'booking-actions-cell';
+        const trigger = document.createElement('button');
+        trigger.className = 'action-btn booking-actions-trigger';
+        trigger.type = 'button';
+        trigger.dataset.eventActionsTrigger = '';
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('aria-controls', `event-actions-menu-${event.id}`);
+        trigger.setAttribute('aria-label', `Open actions for ${event.guest_name || 'event booking'}`);
+        trigger.textContent = '•••';
+        const menu = document.createElement('div');
+        menu.id = `event-actions-menu-${event.id}`;
+        menu.className = 'booking-actions-menu';
+        menu.setAttribute('role', 'group');
+        menu.setAttribute('aria-label', 'Event booking actions');
+        menu.hidden = true;
+        menu.insertAdjacentHTML('beforeend', `
+          <button class="action-btn" type="button" data-event-action="edit">Edit</button>
+          <button class="action-btn" type="button" data-event-action="payment">Manage Price / Pay</button>
+          ${!isCompleted ? '<button class="action-btn" type="button" data-event-action="complete">Conclude</button>' : ''}
+          ${event.payment_status === 'Paid' ? '<button class="action-btn" type="button" data-event-action="pending">Mark Pending</button>' : ''}
+          ${isUnread ? '<button class="action-btn" type="button" data-event-action="read">Mark Read</button>' : ''}
+          <button class="action-btn booking-delete-action" type="button" data-event-action="delete">Delete</button>
+        `);
+        actionCell.append(trigger, menu);
+        actionsCell.appendChild(actionCell);
 
         row.appendChild(actionsCell);
         tbody.appendChild(row);
       });
+    }
+
+    document.getElementById('events-table-body').addEventListener('click', event => {
+      const trigger = event.target.closest('[data-event-actions-trigger]');
+      if (trigger) {
+        toggleBookingActionMenu(trigger);
+        return;
+      }
+
+      const action = event.target.closest('button[data-event-action]');
+      if (!action) return;
+      const row = action.closest('tr');
+      const eventId = row?.dataset.eventId;
+      const eventBooking = allEvents.find(item => String(item.id) === String(eventId));
+      action.closest('.booking-actions-cell') && closeBookingActionMenu(action.closest('.booking-actions-cell'));
+      if (!eventBooking) return;
+
+      switch (action.dataset.eventAction) {
+        case 'edit':
+          openEventEdit(eventBooking);
+          break;
+        case 'payment':
+          toggleEventPayment(eventBooking.id, eventBooking.payment_status, eventBooking.payment_amount);
+          break;
+        case 'complete':
+          updateEventStatus(eventBooking.id, 'Completed');
+          break;
+        case 'pending':
+          markEventPending(eventBooking.id);
+          break;
+        case 'read':
+          markEventRead(eventBooking.id);
+          break;
+        case 'delete':
+          deleteEventBooking(eventBooking.id);
+          break;
+      }
+    });
+
+    const eventEditDialog = document.getElementById('event-edit-dialog');
+    const eventEditForm = document.getElementById('event-edit-form');
+
+    function openEventEdit(eventBooking) {
+      eventEditForm.dataset.eventId = eventBooking.id;
+      document.getElementById('edit-event-client').value = eventBooking.guest_name || '';
+      document.getElementById('edit-event-phone').value = eventBooking.guest_phone || '';
+      document.getElementById('edit-event-date').value = String(eventBooking.event_date || '').slice(0, 10);
+      const eventTypeInput = document.getElementById('edit-event-type');
+      [
+        [eventTypeInput, eventBooking.event_type],
+        [document.getElementById('edit-event-payment-status'), eventBooking.payment_status],
+        [document.getElementById('edit-event-status'), eventBooking.event_status]
+      ].forEach(([select, value]) => {
+        if (!value || Array.from(select.options).some(option => option.value === value)) return;
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        select.appendChild(option);
+      });
+      eventTypeInput.value = eventBooking.event_type || '';
+      document.getElementById('edit-event-capacity').value = eventBooking.guest_count ?? '';
+      document.getElementById('edit-event-price').value = eventBooking.payment_amount ?? '';
+      document.getElementById('edit-event-payment-status').value = eventBooking.payment_status || 'Pending';
+      document.getElementById('edit-event-status').value = eventBooking.event_status || 'Upcoming';
+      document.getElementById('edit-event-is-read').checked = eventBooking.is_read === true;
+      eventEditDialog.showModal();
+    }
+
+    document.getElementById('cancel-event-edit').addEventListener('click', () => eventEditDialog.close());
+
+    eventEditForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const capacity = Number.parseInt(document.getElementById('edit-event-capacity').value, 10);
+      const amount = parseAccountingAmount(document.getElementById('edit-event-price').value);
+      if (!Number.isInteger(capacity) || capacity < 1 || amount === null || amount <= 0) {
+        alert('Enter a valid capacity and contract value greater than zero.');
+        return;
+      }
+      const guestName = document.getElementById('edit-event-client').value.trim();
+      const guestPhone = document.getElementById('edit-event-phone').value.trim();
+      const eventDate = document.getElementById('edit-event-date').value;
+      const eventType = document.getElementById('edit-event-type').value;
+      if (!guestName || !guestPhone || !eventDate || !eventType) {
+        alert('Complete the client name, phone number, event date, and event classification.');
+        return;
+      }
+
+      const saveButton = eventEditForm.querySelector('button[type="submit"]');
+      saveButton.disabled = true;
+      try {
+        const { error } = await _supabase
+          .from('event_bookings')
+          .update({
+            guest_name: guestName,
+            guest_phone: guestPhone,
+            event_date: eventDate,
+            event_type: eventType,
+            guest_count: capacity,
+            payment_amount: amount,
+            payment_status: document.getElementById('edit-event-payment-status').value,
+            event_status: document.getElementById('edit-event-status').value,
+            is_read: document.getElementById('edit-event-is-read').checked
+          })
+          .eq('id', eventEditForm.dataset.eventId);
+        if (error) {
+          alert(`Unable to save event booking: ${error.message}`);
+          return;
+        }
+
+        eventEditDialog.close();
+        if (!await fetchEvents()) {
+          alert('Event booking was saved, but the list could not be refreshed. Please reload the page.');
+          return;
+        }
+        alert('Event booking updated.');
+      } catch (error) {
+        console.error('Unable to save event booking:', error);
+        alert(`Unable to save event booking: ${error.message || error}`);
+      } finally {
+        saveButton.disabled = false;
+      }
+    });
+
+    async function deleteEventBooking(id) {
+      if (!confirm('Permanently delete this event booking? Once deleted, it cannot be brought back. This action cannot be undone.')) return;
+      try {
+        const { error } = await _supabase.from('event_bookings').delete().eq('id', id);
+        if (error) {
+          alert(`Unable to delete event booking: ${error.message}`);
+          return;
+        }
+        if (!await fetchEvents()) {
+          alert('Event booking was deleted, but the list could not be refreshed. Please reload the page.');
+          return;
+        }
+        alert('Event booking permanently deleted.');
+      } catch (error) {
+        console.error('Unable to delete event booking:', error);
+        alert(`Unable to delete event booking: ${error.message || error}`);
+      }
     }
 
     async function updateEventStatus(id, newStatus) {
@@ -3049,6 +3402,13 @@
     document.getElementById('accounting-period').addEventListener('change', renderAccountingReport);
     document.getElementById('accounting-date').addEventListener('change', renderAccountingReport);
     document.getElementById('print-accounting-report').addEventListener('click', prepareAndPrintAccountingReport);
+    document.getElementById('event-accounting-period').addEventListener('change', () =>
+      renderEventAccountingReport()
+    );
+    document.getElementById('event-accounting-date').addEventListener('change', () =>
+      renderEventAccountingReport()
+    );
+    document.getElementById('print-event-accounting-report').addEventListener('click', prepareAndPrintEventAccountingReport);
 
     function getAnalyticsRange(period, referenceDate = new Date()) {
       const start = new Date(referenceDate);
@@ -3104,6 +3464,10 @@
         if (booking.payment_status !== 'Paid' || !isReservationPayment(booking)) return total;
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
+      const reservationTotal = periodBookings.reduce((total, booking) => {
+        if (!isReservationPayment(booking)) return total;
+        return total + (getBookingTotalYield(booking) || 0);
+      }, 0);
       const paidRevenue = periodBookings.reduce((total, booking) => {
         if (booking.payment_status !== 'Paid' || isReservationPayment(booking)) return total;
         return total + (getBookingTotalYield(booking) || 0);
@@ -3147,7 +3511,7 @@
       document.getElementById('kpi-discount').textContent = currencyFormatter.format(totalDiscount);
       document.getElementById('kpi-pending').textContent = currencyFormatter.format(pendingAmount + pendingEventAmount);
       document.getElementById('kpi-occupancy').textContent = `${occupancy}%`;
-      document.getElementById('kpi-volume').textContent = currencyFormatter.format(reservationPaidRevenue);
+      document.getElementById('kpi-volume').textContent = currencyFormatter.format(reservationTotal);
       document.getElementById('kpi-period-label').textContent = {
         today: 'Daily',
         week: 'This week',
