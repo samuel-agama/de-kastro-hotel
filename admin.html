@@ -253,6 +253,19 @@
       background: rgba(0, 0, 0, 0.72);
     }
 
+    #reservation-edit-dialog {
+      max-width: 90vw;
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      color: var(--color-white);
+      background: var(--color-bg-surface);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    #reservation-edit-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.72);
+    }
+
     .accounting-summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -720,6 +733,54 @@
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
           <button type="button" id="cancel-event-edit" class="action-btn">Cancel</button>
+          <button type="submit" class="btn-solid">Save Changes</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="reservation-edit-dialog" aria-labelledby="reservation-edit-title">
+      <form id="reservation-edit-form" style="min-width: min(680px, 85vw);">
+        <h2 id="reservation-edit-title" style="margin-top: 0;">Edit Reservation</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
+          <label class="label-sm">Guest Name
+            <input type="text" id="edit-reservation-name" class="input-field" required>
+          </label>
+          <label class="label-sm">Phone Number
+            <input type="tel" id="edit-reservation-phone" class="input-field" required>
+          </label>
+          <label class="label-sm">Check-In
+            <input type="date" id="edit-reservation-checkin" class="input-field" required>
+          </label>
+          <label class="label-sm">Check-Out
+            <input type="date" id="edit-reservation-checkout" class="input-field" required>
+          </label>
+          <label class="label-sm">Room Type
+            <select id="edit-reservation-room-type" class="input-field" required>
+              <option value="Economy">Economy</option>
+              <option value="Standard">Standard</option>
+              <option value="Deluxe">Deluxe</option>
+              <option value="Executive">Executive</option>
+              <option value="Double Bed Deluxe">Double Bed Deluxe</option>
+            </select>
+          </label>
+          <label class="label-sm">Room Number
+            <input type="text" id="edit-reservation-room-number" class="input-field" required>
+          </label>
+          <label class="label-sm">Rate per Night (₦)
+            <input type="number" id="edit-reservation-rate" class="input-field" min="0.01" step="0.01" required>
+          </label>
+          <label class="label-sm">Discount (₦)
+            <input type="number" id="edit-reservation-discount" class="input-field" min="0" step="0.01" required>
+          </label>
+          <label class="label-sm">Payment / Reservation Date (WAT)
+            <input type="date" id="edit-reservation-date" class="input-field" required>
+          </label>
+          <label class="label-sm" style="grid-column: 1 / -1;">Notes
+            <textarea id="edit-reservation-notes" class="input-field" rows="3"></textarea>
+          </label>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+          <button type="button" id="cancel-reservation-edit" class="action-btn">Cancel</button>
           <button type="submit" class="btn-solid">Save Changes</button>
         </div>
       </form>
@@ -1307,6 +1368,14 @@
     }
 
     function getBookingGrossAmount(booking) {
+      if (booking.is_reservation === true) {
+        const nightlyRate = parseAccountingAmount(booking.payment_amount);
+        const nights = getBookingNightCount(booking);
+        if (nightlyRate !== null && nights !== null) {
+          return Number((nightlyRate * nights).toFixed(2));
+        }
+      }
+
       for (const value of [booking.total_yield, booking.amount]) {
         const amount = parseAccountingAmount(value);
         if (amount !== null) return amount;
@@ -1994,6 +2063,7 @@
             <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="reservation-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'reservation')}">•••</button>
             <div id="reservation-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Reservation actions" hidden>
               <button class="action-btn" type="button" data-reservation-convert-id="${escapeHTML(booking.id)}">Convert to Active Booking / Check-In</button>
+              <button class="action-btn" type="button" data-reservation-edit-id="${escapeHTML(booking.id)}">Edit Reservation</button>
               <button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button>
               <button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button>
               <button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button>
@@ -2216,6 +2286,12 @@
         return;
       }
 
+      const reservationEditButton = event.target.closest('button[data-reservation-edit-id]');
+      if (reservationEditButton) {
+        openReservationEdit(reservationEditButton.dataset.reservationEditId);
+        return;
+      }
+
       const deleteButton = event.target.closest('button[data-booking-delete-id]');
       if (deleteButton) {
         deleteBooking(deleteButton.dataset.bookingDeleteId);
@@ -2236,6 +2312,156 @@
 
       const dateCancelButton = event.target.closest('button[data-booking-dates-cancel]');
       if (dateCancelButton) setBookingDateEditor(dateCancelButton.closest('tr'), false);
+    });
+
+    const reservationEditDialog = document.getElementById('reservation-edit-dialog');
+    const reservationEditForm = document.getElementById('reservation-edit-form');
+
+    function openReservationEdit(id) {
+      const booking = allBookings.find(item =>
+        String(item.id) === String(id) && item.is_reservation === true
+      );
+      if (!booking) {
+        alert('This reservation is no longer available to edit. Refresh the Reservations tab and try again.');
+        return;
+      }
+
+      reservationEditForm.dataset.reservationId = booking.id;
+      document.getElementById('edit-reservation-name').value = booking.guest_name || '';
+      document.getElementById('edit-reservation-phone').value = booking.guest_phone || '';
+      document.getElementById('edit-reservation-checkin').value = String(booking.check_in_date || '').slice(0, 10);
+      document.getElementById('edit-reservation-checkout').value = String(booking.check_out_date || '').slice(0, 10);
+      const roomTypeSelect = document.getElementById('edit-reservation-room-type');
+      const roomType = booking.room_type || booking.room_tier || getBookingRoomType(booking) || '';
+      if (roomType && !Array.from(roomTypeSelect.options).some(option => option.value === roomType)) {
+        const option = document.createElement('option');
+        option.value = roomType;
+        option.textContent = roomType;
+        roomTypeSelect.appendChild(option);
+      }
+      roomTypeSelect.value = roomType;
+      document.getElementById('edit-reservation-room-number').value = booking.room_number || '';
+      document.getElementById('edit-reservation-rate').value = booking.payment_amount ?? '';
+      document.getElementById('edit-reservation-discount').value = getBookingDiscountAmount(booking);
+      document.getElementById('edit-reservation-date').value =
+        getLagosDateInfo(booking.reserved_at || booking.paid_at || booking.created_at)?.key || '';
+      document.getElementById('edit-reservation-notes').value = booking.message || '';
+      reservationEditDialog.showModal();
+    }
+
+    document.getElementById('cancel-reservation-edit')
+      .addEventListener('click', () => reservationEditDialog.close());
+
+    reservationEditForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const checkInDate = document.getElementById('edit-reservation-checkin').value;
+      const checkOutDate = document.getElementById('edit-reservation-checkout').value;
+      if (!checkInDate || !checkOutDate || checkOutDate <= checkInDate) {
+        alert('Enter valid dates, and make sure check-out is after check-in.');
+        return;
+      }
+
+      const guestName = document.getElementById('edit-reservation-name').value.trim();
+      const guestPhone = document.getElementById('edit-reservation-phone').value.trim();
+      const roomType = document.getElementById('edit-reservation-room-type').value;
+      const roomNumber = document.getElementById('edit-reservation-room-number').value.trim();
+      const ratePerNight = parseAccountingAmount(document.getElementById('edit-reservation-rate').value);
+      const discountAmount = parseAccountingAmount(document.getElementById('edit-reservation-discount').value);
+      const reservationDate = document.getElementById('edit-reservation-date').value;
+      const paymentDate = reservationDate
+        ? new Date(`${reservationDate}T12:00:00+01:00`)
+        : null;
+      if (!guestName || !guestPhone || !roomType || !roomNumber ||
+          ratePerNight === null || ratePerNight <= 0 ||
+          discountAmount === null || !paymentDate || Number.isNaN(paymentDate.getTime())) {
+        alert('Complete all reservation fields with valid values.');
+        return;
+      }
+
+      const saveButton = reservationEditForm.querySelector('button[type="submit"]');
+      saveButton.disabled = true;
+      try {
+        const bookingId = reservationEditForm.dataset.reservationId;
+        const booking = allBookings.find(item =>
+          String(item.id) === String(bookingId) && item.is_reservation === true
+        );
+        if (!booking) {
+          alert('Unable to verify this reservation. Refresh the table and try again.');
+          return;
+        }
+
+        const { data: room, error: roomError } = await _supabase
+          .from('rooms')
+          .select('room_number, room_type, status')
+          .eq('room_number', roomNumber)
+          .maybeSingle();
+        if (roomError) {
+          alert(`Unable to verify Room ${roomNumber}: ${roomError.message}`);
+          return;
+        }
+        if (!room) {
+          alert(`Room ${roomNumber} does not exist.`);
+          return;
+        }
+        if (!isRoomReservableForDates(room)) {
+          alert(`Room ${roomNumber} is currently ${room.status || 'not marked Available'}.`);
+          return;
+        }
+        if (room.room_type && normalizeRoomType(room.room_type) !== normalizeRoomType(roomType)) {
+          alert(`Room ${roomNumber} is a ${room.room_type} room, not ${roomType}.`);
+          return;
+        }
+
+        const { conflicts, error: conflictError } = await getRoomDateConflicts(
+          roomNumber,
+          checkInDate,
+          checkOutDate,
+          bookingId
+        );
+        if (conflictError) {
+          alert(`Unable to check room availability: ${conflictError.message}`);
+          return;
+        }
+        if (conflicts.length > 0) {
+          alert(`Room ${roomNumber} is already booked during those dates.`);
+          return;
+        }
+
+        const reservedAt = paymentDate.toISOString();
+        const { error } = await _supabase
+          .from('bookings')
+          .update({
+            guest_name: guestName,
+            guest_phone: guestPhone,
+            check_in_date: checkInDate,
+            check_out_date: checkOutDate,
+            room_type: roomType,
+            room_number: roomNumber,
+            payment_amount: ratePerNight,
+            discount_amount: discountAmount,
+            reserved_at: reservedAt,
+            paid_at: reservedAt,
+            message: document.getElementById('edit-reservation-notes').value.trim()
+          })
+          .eq('id', bookingId)
+          .eq('is_reservation', true);
+        if (error) {
+          alert(`Unable to save reservation: ${error.message}`);
+          return;
+        }
+
+        reservationEditDialog.close();
+        if (!await fetchBookings()) {
+          alert('Reservation was saved, but the admin views could not be refreshed. Please reload the page.');
+          return;
+        }
+        alert('Reservation updated.');
+      } catch (error) {
+        console.error('Unable to update reservation:', error);
+        alert(`Unable to update reservation: ${error.message || error}`);
+      } finally {
+        saveButton.disabled = false;
+      }
     });
 
     document.addEventListener('click', event => {
@@ -2517,6 +2743,10 @@
       return [booking.booking_status, booking.stay_status]
         .map(status => String(status || '').trim().toLowerCase())
         .some(status => ['cancelled', 'canceled', 'checked-out', 'checked out'].includes(status));
+    }
+
+    function isRoomReservableForDates(room) {
+      return ['Available', 'Booked', 'Occupied'].includes(room.status);
     }
 
     async function getRoomDateConflicts(roomNumber, checkInDate, checkOutDate, excludeBookingId = null) {
@@ -3905,7 +4135,7 @@
             alert(`Reservation failed: Room ${roomNumber} does not exist.`);
             return;
           }
-          if (room.status !== 'Available') {
+          if (!isRoomReservableForDates(room)) {
             alert(`Reservation failed: Room ${roomNumber} is currently ${room.status || 'not marked Available'}.`);
             return;
           }
