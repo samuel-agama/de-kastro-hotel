@@ -368,10 +368,6 @@
         font-size: 11px;
       }
 
-      body.print-event-accounting #panel-events {
-        display: block !important;
-      }
-
       body.print-event-accounting #event-accounting-report,
       body.print-event-accounting #event-accounting-report * {
         visibility: visible !important;
@@ -675,56 +671,6 @@
           <tbody id="events-table-body"></tbody>
         </table>
       </div>
-      <section id="event-accounting-report" class="glass-panel" style="padding: 24px; margin-top: 40px;">
-        <div class="accounting-report-controls" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-          <h3 style="font-size: 18px; margin: 0; font-weight: 600;">Event Accounting</h3>
-          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-            <label for="event-accounting-period" class="label-sm">Period</label>
-            <select id="event-accounting-period" class="glass-input" style="width: auto;">
-              <option value="day">Daily</option>
-              <option value="week">Weekly</option>
-              <option value="month">Monthly</option>
-            </select>
-            <label for="event-accounting-date" class="label-sm">Date</label>
-            <input type="date" id="event-accounting-date" class="glass-input" style="width: auto;">
-            <button type="button" id="print-event-accounting-report" class="btn-solid">Print / Save PDF</button>
-          </div>
-        </div>
-        <div class="accounting-print-only">
-          <h2>De Kastro Hotel</h2>
-          <h3 id="event-accounting-print-title">Event Accounting Summary</h3>
-        </div>
-        <div class="accounting-summary-grid" aria-live="polite">
-          <div class="accounting-summary-card">
-            <span class="label-sm">Event Payments</span>
-            <strong id="event-accounting-paid-total">₦0.00</strong>
-          </div>
-          <div class="accounting-summary-card">
-            <span class="label-sm">Pending Amount</span>
-            <strong id="event-accounting-pending-total">₦0.00</strong>
-          </div>
-          <div class="accounting-summary-card">
-            <span class="label-sm">Net Yield</span>
-            <strong id="event-accounting-net-total">₦0.00</strong>
-          </div>
-        </div>
-        <div style="overflow-x: auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>Payment / Booking Date</th>
-                <th>Event Date</th>
-                <th>Client</th>
-                <th>Event Type</th>
-                <th>Status</th>
-                <th>Event Payments (₦)</th>
-                <th>Net Yield (₦)</th>
-              </tr>
-            </thead>
-            <tbody id="event-accounting-report-body"></tbody>
-          </table>
-        </div>
-      </section>
     </div>
 
     <dialog id="event-edit-dialog" aria-labelledby="event-edit-title">
@@ -914,6 +860,56 @@
                   </tr>
                 </thead>
                 <tbody id="accounting-report-body"></tbody>
+              </table>
+            </div>
+          </section>
+          <section id="event-accounting-report" class="glass-panel" style="padding: 24px; margin-top: 20px;">
+            <div class="accounting-report-controls" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+              <h3 style="font-size: 18px; margin: 0; font-weight: 600;">Event Accounting</h3>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <label for="event-accounting-period" class="label-sm">Period</label>
+                <select id="event-accounting-period" class="glass-input" style="width: auto;">
+                  <option value="day">Daily</option>
+                  <option value="week">Weekly</option>
+                  <option value="month">Monthly</option>
+                </select>
+                <label for="event-accounting-date" class="label-sm">Date</label>
+                <input type="date" id="event-accounting-date" class="glass-input" style="width: auto;">
+                <button type="button" id="print-event-accounting-report" class="btn-solid">Print / Save PDF</button>
+              </div>
+            </div>
+            <div class="accounting-print-only">
+              <h2>De Kastro Hotel</h2>
+              <h3 id="event-accounting-print-title">Event Accounting Summary</h3>
+            </div>
+            <div class="accounting-summary-grid" aria-live="polite">
+              <div class="accounting-summary-card">
+                <span class="label-sm">Event Payments</span>
+                <strong id="event-accounting-paid-total">₦0.00</strong>
+              </div>
+              <div class="accounting-summary-card">
+                <span class="label-sm">Pending Amount</span>
+                <strong id="event-accounting-pending-total">₦0.00</strong>
+              </div>
+              <div class="accounting-summary-card">
+                <span class="label-sm">Net Yield</span>
+                <strong id="event-accounting-net-total">₦0.00</strong>
+              </div>
+            </div>
+            <div style="overflow-x: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Accounting Date</th>
+                    <th>Event Date</th>
+                    <th>Client</th>
+                    <th>Event Type</th>
+                    <th>Status</th>
+                    <th>Event Payments (₦)</th>
+                    <th>Net Yield (₦)</th>
+                  </tr>
+                </thead>
+                <tbody id="event-accounting-report-body"></tbody>
               </table>
             </div>
           </section>
@@ -1181,7 +1177,7 @@
     };
 
     async function togglePaymentStatus(id, currentStatus, roomType) {
-      if (currentStatus !== 'Paid') return recordBookingPayment(id, roomType);
+      if (!isPaidStatus(currentStatus)) return recordBookingPayment(id, roomType);
 
       const { error } = await _supabase.from('bookings')
         .update({ payment_status: 'Pending', paid_at: null, is_read: true })
@@ -1345,7 +1341,35 @@
       if (value === null || value === undefined || value === '') return null;
       let date;
       try {
-        date = value instanceof Date ? value : new Date(value);
+        if (value instanceof Date) {
+          date = value;
+        } else {
+          const valueText = String(value).trim();
+          const dateOnly = valueText.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          const displayDate = valueText.match(/^(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})$/);
+          if (dateOnly) {
+            date = new Date(Date.UTC(
+              Number(dateOnly[1]),
+              Number(dateOnly[2]) - 1,
+              Number(dateOnly[3]),
+              12
+            ));
+          } else if (displayDate) {
+            const month = [
+              'january', 'february', 'march', 'april', 'may', 'june',
+              'july', 'august', 'september', 'october', 'november', 'december'
+            ].indexOf(displayDate[2].toLowerCase());
+            if (month < 0) return null;
+            date = new Date(Date.UTC(
+              Number(displayDate[3]),
+              month,
+              Number(displayDate[1]),
+              12
+            ));
+          } else {
+            date = new Date(valueText);
+          }
+        }
       } catch {
         return null;
       }
@@ -1367,6 +1391,18 @@
           year: 'numeric'
         }).format(date)
       };
+    }
+
+    function normalizePaymentStatus(value) {
+      return String(value || 'Pending').trim().toLowerCase();
+    }
+
+    function isPaidStatus(value) {
+      return normalizePaymentStatus(value) === 'paid';
+    }
+
+    function isPendingStatus(value) {
+      return normalizePaymentStatus(value) === 'pending';
     }
 
     function formatLagosPaymentDate(value) {
@@ -1511,7 +1547,7 @@
         ...bookingRows.map(booking => ({
           createdAt: isReservationPayment(booking)
             ? booking.reserved_at || booking.paid_at || booking.created_at
-            : booking.payment_status === 'Paid' && booking.paid_at
+            : isPaidStatus(booking.payment_status) && booking.paid_at
               ? booking.paid_at
               : booking.created_at,
           fallbackDate: booking.check_in_date || booking.booking_date,
@@ -1537,9 +1573,11 @@
         });
 
       const sumForStatus = status => reportRows.reduce((total, row) =>
-        row.status === status ? total + (row.amount ?? 0) : total, 0);
+        normalizePaymentStatus(row.status) === normalizePaymentStatus(status)
+          ? total + (row.amount ?? 0)
+          : total, 0);
       const sumPaidByCategory = predicate => reportRows.reduce((total, row) =>
-        row.status === 'Paid' && predicate(row) ? total + (row.amount ?? 0) : total, 0);
+        isPaidStatus(row.status) && predicate(row) ? total + (row.amount ?? 0) : total, 0);
       const totalDiscount = reportRows.reduce((total, row) => total + row.discountAmount, 0);
       const overallTotal = reportRows.reduce((total, row) => total + (row.amount ?? 0), 0);
       document.getElementById('accounting-reservation-total').textContent =
@@ -1581,10 +1619,10 @@
           reportRow.bookedDate?.label || '—',
           reportRow.guest,
           reportRow.status,
-          reportRow.isReservation && reportRow.status === 'Paid'
+          reportRow.isReservation && isPaidStatus(reportRow.status)
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
-          !reportRow.isReservation && reportRow.status === 'Paid'
+          !reportRow.isReservation && isPaidStatus(reportRow.status)
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
           formatAccountingCurrency(reportRow.discountAmount),
@@ -1628,19 +1666,31 @@
       if (!dateInput.value) dateInput.value = getLagosDateInfo(new Date()).key;
       const range = getAccountingRange(periodSelect.value, dateInput.value);
       const reportRows = eventRows
-        .map(event => ({
-          date: getLagosDateInfo(event.created_at) || getLagosDateInfo(event.event_date || event.booking_date),
-          eventDate: getLagosDateInfo(event.event_date),
-          guest: event.guest_name || 'N/A',
-          type: event.event_type || 'Event',
-          status: event.payment_status || 'Pending',
-          amount: getAccountingAmount(event, false) ?? 0
-        }))
-        .filter(row => row.date && row.date.key >= range.start && row.date.key <= range.end)
+        .map(event => {
+          const dates = [
+            event.paid_at,
+            event.payment_date,
+            event.event_date,
+            event.booking_date,
+            event.created_at
+          ].map(getLagosDateInfo).filter(Boolean);
+          const matchingDate = dates.find(date => date.key >= range.start && date.key <= range.end);
+          return {
+            date: matchingDate || dates[0],
+            dates,
+            eventDate: getLagosDateInfo(event.event_date),
+            guest: event.guest_name || 'N/A',
+            type: event.event_type || 'Event',
+            status: String(event.payment_status || 'Pending').trim() || 'Pending',
+            statusKey: normalizePaymentStatus(event.payment_status),
+            amount: getAccountingAmount(event, false) ?? 0
+          };
+        })
+        .filter(row => row.dates.some(date => date.key >= range.start && date.key <= range.end))
         .sort((a, b) => b.date.key.localeCompare(a.date.key));
 
       const sumForStatus = status => reportRows.reduce((total, row) =>
-        row.status === status ? total + row.amount : total, 0);
+        row.statusKey === normalizePaymentStatus(status) ? total + row.amount : total, 0);
       const netTotal = reportRows.reduce((total, row) => total + row.amount, 0);
       document.getElementById('event-accounting-paid-total').textContent =
         formatAccountingCurrency(sumForStatus('Paid'));
@@ -1677,7 +1727,7 @@
           reportRow.guest,
           reportRow.type,
           reportRow.status,
-          reportRow.status === 'Paid' ? formatAccountingCurrency(reportRow.amount) : '—',
+          reportRow.statusKey === 'paid' ? formatAccountingCurrency(reportRow.amount) : '—',
           formatAccountingCurrency(reportRow.amount)
         ].forEach((value, index) => {
           const cell = document.createElement('td');
@@ -1961,7 +2011,8 @@
         const roomType = booking.room_type || getBookingRoomType(booking) || 'N/A';
         const stayStatus = booking.stay_status || 'Upcoming';
         const paymentStatus = booking.payment_status || 'Pending';
-        const paymentDateLabel = paymentStatus === 'Paid' ? formatLagosPaymentDate(booking.paid_at) : null;
+        const isPaid = isPaidStatus(paymentStatus);
+        const paymentDateLabel = isPaid ? formatLagosPaymentDate(booking.paid_at) : null;
         const isCheckedOut = booking.stay_status === 'Checked-Out';
         const textStyle = isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : '';
 
@@ -1999,14 +2050,14 @@
             </td>
             <td data-label="Total Yield" style="text-align: right; color: var(--color-brand-orange); font-weight: 700;">${totalYield === null ? 'N/A' : `₦${totalYield.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`}</td>
             <td data-label="Payment Status">
-              <span class="${paymentStatus === 'Paid' ? 'payment-paid-glow' : ''}" style="${paymentStatus === 'Paid' ? '' : 'color: var(--text-muted);'}">${escapeHTML(paymentStatus)}</span>
+              <span class="${isPaid ? 'payment-paid-glow' : ''}" style="${isPaid ? '' : 'color: var(--text-muted);'}">${escapeHTML(paymentStatus)}</span>
               ${paymentDateLabel ? `<small class="booking-payment-date">Paid: ${escapeHTML(paymentDateLabel)}</small>` : ''}
             </td>
             <td data-label="Stay Status"><strong style="color: var(--text-high);">${escapeHTML(stayStatus)}</strong></td>
             <td data-label="Actions" class="booking-actions-cell">
               <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="booking-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
               <div id="booking-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
-                <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">Pay</button>
+                <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">${isPaid ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
                 ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button><button class="action-btn" type="button" data-booking-discount-edit-id="${escapeHTML(booking.id)}">Edit Discount</button><button class="action-btn" type="button" data-booking-discount-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Discount</button><button class="action-btn" type="button" data-booking-discount-cancel style="display: none;">Cancel Discount Edit</button>` : ''}
                 ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
                 ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
@@ -2896,7 +2947,8 @@
         const statusCell = document.createElement('td');
         statusCell.dataset.label = 'Payment';
         const statusBadge = document.createElement('span');
-        if (event.payment_status === 'Paid') {
+        const isPaid = isPaidStatus(event.payment_status);
+        if (isPaid) {
           statusBadge.className = 'payment-paid-glow';
         } else {
           statusBadge.style.color = 'var(--color-brand-orange)';
@@ -2941,7 +2993,7 @@
           <button class="action-btn" type="button" data-event-action="edit">Edit</button>
           <button class="action-btn" type="button" data-event-action="payment">Manage Price / Pay</button>
           ${!isCompleted ? '<button class="action-btn" type="button" data-event-action="complete">Conclude</button>' : ''}
-          ${event.payment_status === 'Paid' ? '<button class="action-btn" type="button" data-event-action="pending">Mark Pending</button>' : ''}
+          ${isPaid ? '<button class="action-btn" type="button" data-event-action="pending">Unpay / Mark Pending</button>' : ''}
           ${isUnread ? '<button class="action-btn" type="button" data-event-action="read">Mark Read</button>' : ''}
           <button class="action-btn booking-delete-action" type="button" data-event-action="delete">Delete</button>
         `);
@@ -2973,7 +3025,7 @@
           openEventEdit(eventBooking);
           break;
         case 'payment':
-          toggleEventPayment(eventBooking.id, eventBooking.payment_status, eventBooking.payment_amount);
+          toggleEventPayment(eventBooking.id, eventBooking.payment_amount);
           break;
         case 'complete':
           updateEventStatus(eventBooking.id, 'Completed');
@@ -3119,13 +3171,13 @@
       return finalAmount;
     }
 
-    async function toggleEventPayment(id, currentStatus, currentAmount) {
+    async function toggleEventPayment(id, currentAmount) {
       const finalAmount = promptForPaymentAmount(
         'Enter or update the exact agreed price for this event (₦):',
         currentAmount || 150000
       );
       if (finalAmount === null) return;
-      const newStatus = (currentStatus || 'Pending') === 'Pending' ? 'Paid' : currentStatus;
+      const newStatus = 'Paid';
 
       const { error } = await _supabase
         .from('event_bookings')
@@ -3461,7 +3513,7 @@
       });
 
       const reservationPaidRevenue = periodBookings.reduce((total, booking) => {
-        if (booking.payment_status !== 'Paid' || !isReservationPayment(booking)) return total;
+        if (!isPaidStatus(booking.payment_status) || !isReservationPayment(booking)) return total;
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
       const reservationTotal = periodBookings.reduce((total, booking) => {
@@ -3469,19 +3521,19 @@
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
       const paidRevenue = periodBookings.reduce((total, booking) => {
-        if (booking.payment_status !== 'Paid' || isReservationPayment(booking)) return total;
+        if (!isPaidStatus(booking.payment_status) || isReservationPayment(booking)) return total;
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
       const pendingAmount = periodBookings.reduce((total, booking) => {
-        if ((booking.payment_status || 'Pending') !== 'Pending') return total;
+        if (!isPendingStatus(booking.payment_status)) return total;
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
       const paidEventRevenue = periodEvents.reduce((total, event) => {
-        if (event.payment_status !== 'Paid') return total;
+        if (!isPaidStatus(event.payment_status)) return total;
         return total + (getAccountingAmount(event, false) || 0);
       }, 0);
       const pendingEventAmount = periodEvents.reduce((total, event) => {
-        if ((event.payment_status || 'Pending') !== 'Pending') return total;
+        if (!isPendingStatus(event.payment_status)) return total;
         return total + (getAccountingAmount(event, false) || 0);
       }, 0);
       const totalPaidRevenue = paidRevenue + reservationPaidRevenue + paidEventRevenue;
