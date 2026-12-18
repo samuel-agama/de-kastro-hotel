@@ -2764,7 +2764,7 @@
             return;
           }
           if (conflicts.length > 0) {
-            alert(`Room ${roomNumber} is already booked during those dates.`);
+            alert(getRoomDateConflictMessage(roomNumber, checkInDate, checkOutDate, conflicts));
             return;
           }
         }
@@ -2980,7 +2980,7 @@
           return;
         }
         if (conflicts.length > 0) {
-          alert(`Room ${roomNumber} is already booked during those dates.`);
+          alert(getRoomDateConflictMessage(roomNumber, checkInDate, checkOutDate, conflicts));
           return;
         }
 
@@ -3305,13 +3305,24 @@
     }
 
     function isRoomReservableForDates(room) {
-      return ['Available', 'Booked', 'Occupied'].includes(room.status);
+      return ['available', 'booked', 'occupied'].includes(
+        String(room.status || '').trim().toLowerCase()
+      );
+    }
+
+    function getRoomDateConflictMessage(roomNumber, checkInDate, checkOutDate, conflicts) {
+      const conflict = conflicts[0];
+      const conflictType = conflict.is_reservation === true ? 'reservation' : 'booking';
+      const conflictDates = conflict.check_in_date && conflict.check_out_date
+        ? ` (${conflict.check_in_date} to ${conflict.check_out_date})`
+        : '';
+      return `Room ${roomNumber} is unavailable for ${checkInDate} to ${checkOutDate}: an existing ${conflictType}${conflictDates} overlaps. Choose dates that do not overlap an existing booking or reservation.`;
     }
 
     async function getRoomDateConflicts(roomNumber, checkInDate, checkOutDate, excludeBookingId = null) {
       let query = _supabase
         .from('bookings')
-        .select('id, booking_status, stay_status')
+        .select('id, booking_status, stay_status, is_reservation, check_in_date, check_out_date')
         .eq('room_number', roomNumber)
         .lt('check_in_date', checkOutDate)
         .gt('check_out_date', checkInDate);
@@ -3407,7 +3418,12 @@
           return;
         }
         if (conflicts.length > 0) {
-          alert(`Room ${roomNumber} is already booked during those dates.`);
+          alert(getRoomDateConflictMessage(
+            roomNumber,
+            booking.check_in_date,
+            booking.check_out_date,
+            conflicts
+          ));
           return;
         }
 
@@ -4758,7 +4774,9 @@
         roomNumber, checkIn, checkOut, excludeBookingId
       );
       if (conflictError) return { error: `Unable to check room availability: ${conflictError.message}` };
-      if (conflicts.length > 0) return { error: `Room ${roomNumber} is already booked during those dates.` };
+      if (conflicts.length > 0) {
+        return { error: getRoomDateConflictMessage(roomNumber, checkIn, checkOut, conflicts) };
+      }
       return { room };
     }
 
