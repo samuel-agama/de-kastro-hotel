@@ -196,6 +196,31 @@
       font-weight: 600;
     }
 
+    .booking-note {
+      display: block;
+      margin-top: 4px;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      white-space: normal;
+    }
+
+    .booking-checkin-due td {
+      background: rgba(245, 158, 11, 0.09);
+    }
+
+    .admin-subtabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .admin-subtab-panel[hidden] {
+      display: none !important;
+    }
+
     .room-reservation-occupancy {
       display: block;
       margin-top: 4px;
@@ -525,18 +550,13 @@
 
 <!-- Bookings Panel -->
     <div id="panel-bookings" class="glass-panel table-container" style="padding: 24px;">
+      <div class="admin-subtabs" role="tablist" aria-label="Booking type">
+        <button type="button" class="action-btn admin-subtab is-active" data-booking-subtab="individual" role="tab" aria-selected="true">Individual / General Bookings</button>
+        <button type="button" class="action-btn admin-subtab" data-booking-subtab="group" role="tab" aria-selected="false">Group Bookings</button>
+      </div>
+      <section id="booking-individual-panel" class="admin-subtab-panel" data-booking-panel="individual" role="tabpanel">
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
         <input type="search" id="booking-search" class="glass-input" placeholder="Search name, phone, room, status, or dates..." aria-label="Search bookings by guest, room, status, or date" style="max-width: 350px;">
-      </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; padding-bottom: 24px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
-        <label class="label-sm" for="group-booking-name">Group Check-In / Check-Out
-          <input type="text" id="group-booking-name" class="glass-input" placeholder="Guest or group name">
-        </label>
-        <label class="label-sm" for="group-room-numbers">Room numbers (comma-separated)
-          <input type="text" id="group-room-numbers" class="glass-input" placeholder="111, 112, 113">
-        </label>
-        <button type="button" class="btn-solid" id="group-check-in">Check In Group</button>
-        <button type="button" class="action-btn" id="group-check-out">Check Out Group</button>
       </div>
 
       <!-- Manual Booking Entry Form for Staff -->
@@ -582,10 +602,56 @@
           <!-- JavaScript will inject booking rows here -->
         </tbody>
       </table>
+      </section>
+      <section id="booking-group-panel" class="admin-subtab-panel" data-booking-panel="group" role="tabpanel" hidden>
+        <div style="margin-bottom: 20px;">
+          <input type="search" id="group-booking-search" class="glass-input" placeholder="Search group name, phone, rooms, status, or dates..." aria-label="Search group bookings" style="max-width: 350px;">
+        </div>
+        <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Add Group Booking</h3>
+        <form id="group-booking-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; align-items: end; margin-bottom: 24px;">
+          <input type="text" id="group-booking-name" class="glass-input" placeholder="Guest / Group Name" required>
+          <input type="tel" id="group-booking-phone" class="glass-input" placeholder="Contact Phone" required>
+          <input type="date" id="group-booking-checkin" class="glass-input" aria-label="Group check-in date" required>
+          <input type="date" id="group-booking-checkout" class="glass-input" aria-label="Group check-out date" required>
+          <input type="text" id="group-booking-rooms" class="glass-input" placeholder="Room numbers: 111, 112" required>
+          <input type="number" id="group-booking-rate" class="glass-input" placeholder="Rate per room / night (₦)" min="0.01" step="0.01" required>
+          <input type="number" id="group-booking-discount" class="glass-input" placeholder="Discount per room (₦)" min="0" step="0.01" value="0">
+          <select id="group-booking-room-type" class="glass-input" required>
+            <option value="" disabled selected>Room Type</option>
+            <option value="Economy">Economy</option><option value="Standard">Standard</option>
+            <option value="Deluxe">Deluxe</option><option value="Executive">Executive</option>
+            <option value="Double Bed Deluxe">Double Bed Deluxe</option>
+          </select>
+          <textarea id="group-booking-notes" class="glass-input" placeholder="Timing / date notes"></textarea>
+          <button type="submit" class="btn-solid">Save Group Booking</button>
+        </form>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; padding: 16px 0 24px; border-top: 1px solid var(--color-border);">
+          <label class="label-sm" for="group-stay-name">Bulk Check-In / Check-Out
+            <input type="text" id="group-stay-name" class="glass-input" placeholder="Guest or group name">
+          </label>
+          <label class="label-sm" for="group-stay-rooms">Room numbers (comma-separated)
+            <input type="text" id="group-stay-rooms" class="glass-input" placeholder="111, 112, 113">
+          </label>
+          <button type="button" class="btn-solid" id="group-check-in">Check In Group</button>
+          <button type="button" class="action-btn" id="group-check-out">Check Out Group</button>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead><tr><th>Guest / Group</th><th>Phone / WhatsApp</th><th>Room</th><th>Room No.</th><th>Check-in</th><th>Check-out</th><th>Discount</th><th>Total Yield</th><th>Payment Status</th><th>Stay Status</th><th>Actions</th></tr></thead>
+            <tbody id="group-bookings-table-body"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <div id="panel-reservations" class="glass-panel table-container" style="display: none; padding: 24px;">
       <h3 style="margin: 0 0 20px; color: var(--color-white); font-weight: 500; font-family: var(--font-heading);">Reservations</h3>
+      <div class="admin-subtabs" role="tablist" aria-label="Reservation type">
+        <button type="button" class="action-btn admin-subtab is-active" data-reservation-subtab="general" role="tab" aria-selected="true">General Reservation</button>
+        <button type="button" class="action-btn admin-subtab" data-reservation-subtab="group" role="tab" aria-selected="false">Group Reservation</button>
+        <button type="button" class="action-btn admin-subtab" data-reservation-subtab="event" role="tab" aria-selected="false">Event Reservation</button>
+      </div>
+      <div class="admin-subtab-panel" data-reservation-panel="general" role="tabpanel">
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
         <input type="search" id="reservation-search" class="glass-input" placeholder="Search date, guest, phone, room type, or room number..." aria-label="Search reservations by date, guest, phone, room type, or room number" style="max-width: 350px;">
       </div>
@@ -610,6 +676,7 @@
           <label class="label-sm" for="reservation-date">Payment / Reservation Date (WAT)
             <input type="date" id="reservation-date" class="glass-input" aria-label="Payment or reservation date" required>
           </label>
+          <textarea id="reservation-notes" class="glass-input" placeholder="Timing / date notes"></textarea>
           <button type="submit" class="btn-solid" style="font-size: 13px;">Save Reservation</button>
         </form>
       </div>
@@ -632,6 +699,41 @@
           </thead>
           <tbody id="reservations-table-body"></tbody>
         </table>
+      </div>
+      </div>
+      <div class="admin-subtab-panel" data-reservation-panel="group" role="tabpanel" hidden>
+          <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Add Group Reservation</h3>
+          <form id="group-reservation-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; align-items: end; margin-bottom: 24px;">
+            <input type="text" id="group-reservation-name" class="glass-input" placeholder="Guest / Group Name" required>
+            <input type="tel" id="group-reservation-phone" class="glass-input" placeholder="Contact Phone" required>
+            <input type="date" id="group-reservation-checkin" class="glass-input" aria-label="Group reservation check-in date" required>
+            <input type="date" id="group-reservation-checkout" class="glass-input" aria-label="Group reservation check-out date" required>
+            <input type="text" id="group-reservation-rooms" class="glass-input" placeholder="Room numbers: 111, 112" required>
+            <input type="number" id="group-reservation-rate" class="glass-input" placeholder="Rate per room / night (₦)" min="0.01" step="0.01" required>
+            <input type="number" id="group-reservation-discount" class="glass-input" placeholder="Discount per room (₦)" min="0" step="0.01" value="0" required>
+            <label class="label-sm" for="group-reservation-date">Reservation / Payment Date (WAT)<input type="date" id="group-reservation-date" class="glass-input" required></label>
+            <textarea id="group-reservation-notes" class="glass-input" placeholder="Timing / date notes"></textarea>
+            <button type="submit" class="btn-solid">Save Group Reservation</button>
+          </form>
+          <div style="overflow-x: auto;"><table><thead><tr><th>Guest / Group</th><th>Phone</th><th>Room Type</th><th>Room No.</th><th>Check-In</th><th>Check-Out</th><th>Rate / Night</th><th>Discount</th><th>Reservation Date</th><th>Total Yield</th><th>Actions</th></tr></thead><tbody id="group-reservations-table-body"></tbody></table></div>
+      </div>
+      <div class="admin-subtab-panel" data-reservation-panel="event" role="tabpanel" hidden>
+          <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Reserve Event Space</h3>
+          <p class="label-sm">Event-space reservations remain in Event Accounting and are not room bookings. Confirming converts the reservation to a confirmed event booking.</p>
+          <form id="event-reservation-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; align-items: end; margin-bottom: 24px;">
+            <input type="text" id="event-reservation-client" class="glass-input" placeholder="Client Name" required>
+            <input type="tel" id="event-reservation-phone" class="glass-input" placeholder="Phone Number" required>
+            <input type="date" id="event-reservation-date" class="glass-input" required>
+            <input type="time" id="event-reservation-start" class="glass-input" aria-label="Event start time">
+            <input type="time" id="event-reservation-end" class="glass-input" aria-label="Event end time">
+            <select id="event-reservation-type" class="glass-input" required><option value="" disabled selected>Event Type</option><option>Wedding Reception</option><option>Corporate Event</option><option>Social Gathering</option></select>
+            <input type="number" id="event-reservation-capacity" class="glass-input" placeholder="Capacity" min="1" step="1" required>
+            <input type="number" id="event-reservation-price" class="glass-input" placeholder="Contract Value (₦)" min="0.01" step="0.01" required>
+            <input type="number" id="event-reservation-discount" class="glass-input" placeholder="Discount (₦)" min="0" step="0.01" value="0">
+            <textarea id="event-reservation-notes" class="glass-input" placeholder="Timing / date notes"></textarea>
+            <button type="submit" class="btn-solid">Save Event Reservation</button>
+          </form>
+          <div style="overflow-x: auto;"><table><thead><tr><th>Client</th><th>Date / Time (WAT)</th><th>Event Type</th><th>Capacity</th><th>Timing / Date Notes</th><th>Discount</th><th>Net Value</th><th>Payment</th><th>Actions</th></tr></thead><tbody id="event-reservations-table-body"></tbody></table></div>
       </div>
     </div>
 
@@ -687,6 +789,8 @@
         <input type="text" id="event-client" class="input-field" placeholder="Client Name" required>
         <input type="tel" id="event-phone" class="input-field" placeholder="Phone Number" required>
         <input type="date" id="event-date" class="input-field" required>
+        <input type="time" id="event-start-time" class="input-field" aria-label="Event start time in WAT">
+        <input type="time" id="event-end-time" class="input-field" aria-label="Event end time in WAT">
         <select id="event-type" class="input-field" required>
           <option value="" disabled selected>Event Classification</option>
           <option value="Wedding Reception">Wedding Reception</option>
@@ -695,6 +799,8 @@
         </select>
         <input type="number" id="event-capacity" class="input-field" placeholder="Capacity" min="1" step="1" required>
         <input type="number" id="event-price" class="input-field" placeholder="Contract Value (₦)" min="0.01" step="0.01" required>
+        <input type="number" id="event-discount" class="input-field" placeholder="Discount (₦)" min="0" step="0.01" value="0">
+        <textarea id="event-notes" class="input-field" placeholder="Timing / date notes"></textarea>
         <button type="submit" class="btn-pill btn-solid" style="border-radius: 8px;">AUTHORIZE EVENT</button>
       </form>
       <div style="overflow-x: auto;">
@@ -707,6 +813,7 @@
               <th class="label-sm">Event Classification</th>
               <th class="label-sm" style="text-align: right;">Capacity</th>
               <th class="label-sm" style="text-align: right;">Contract Value (₦)</th>
+              <th class="label-sm" style="text-align: right;">Discount (₦)</th>
               <th class="label-sm">Payment</th>
               <th class="label-sm">Event Status</th>
               <th class="label-sm">Actions</th>
@@ -730,6 +837,8 @@
           <label class="label-sm">Event Date
             <input type="date" id="edit-event-date" class="input-field" required>
           </label>
+          <label class="label-sm">Start Time (WAT)<input type="time" id="edit-event-start-time" class="input-field"></label>
+          <label class="label-sm">End Time (WAT)<input type="time" id="edit-event-end-time" class="input-field"></label>
           <label class="label-sm">Event Classification
             <select id="edit-event-type" class="input-field" required>
               <option value="Wedding Reception">Wedding Reception</option>
@@ -743,6 +852,7 @@
           <label class="label-sm">Contract Value (₦)
             <input type="number" id="edit-event-price" class="input-field" min="0.01" step="0.01" required>
           </label>
+          <label class="label-sm">Discount (₦)<input type="number" id="edit-event-discount" class="input-field" min="0" step="0.01" required></label>
           <label class="label-sm">Payment Status
             <select id="edit-event-payment-status" class="input-field" required>
               <option value="Pending">Pending</option>
@@ -761,6 +871,7 @@
             <input type="checkbox" id="edit-event-is-read">
             Mark as read
           </label>
+          <label class="label-sm" style="grid-column: 1 / -1;">Timing / Date Notes<textarea id="edit-event-notes" class="input-field" rows="3"></textarea></label>
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
           <button type="button" id="cancel-event-edit" class="action-btn">Cancel</button>
@@ -812,6 +923,28 @@
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
           <button type="button" id="cancel-reservation-edit" class="action-btn">Cancel</button>
+          <button type="submit" class="btn-solid">Save Changes</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="booking-edit-dialog" aria-labelledby="booking-edit-title">
+      <form id="booking-edit-form" style="min-width: min(680px, 85vw);">
+        <h2 id="booking-edit-title" style="margin-top: 0;">Edit Booking</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
+          <label class="label-sm">Guest / Group Name<input type="text" id="edit-booking-name" class="input-field" required></label>
+          <label class="label-sm">Phone Number<input type="tel" id="edit-booking-phone" class="input-field" required></label>
+          <label class="label-sm">Check-In<input type="date" id="edit-booking-checkin" class="input-field" required></label>
+          <label class="label-sm">Check-Out<input type="date" id="edit-booking-checkout" class="input-field" required></label>
+          <label class="label-sm">Room Type<select id="edit-booking-room-type" class="input-field" required><option>Economy</option><option>Standard</option><option>Deluxe</option><option>Executive</option><option>Double Bed Deluxe</option></select></label>
+          <label class="label-sm">Room Number<input type="text" id="edit-booking-room-number" class="input-field"></label>
+          <label class="label-sm">Rate / Night (₦)<input type="number" id="edit-booking-rate" class="input-field" min="0.01" step="0.01" required></label>
+          <label class="label-sm">Discount (₦)<input type="number" id="edit-booking-discount" class="input-field" min="0" step="0.01" required></label>
+          <label class="label-sm">Payment Status<select id="edit-booking-payment-status" class="input-field" required><option>Pending</option><option>Paid</option></select></label>
+          <label class="label-sm" style="grid-column: 1 / -1;">Notes<textarea id="edit-booking-notes" class="input-field" rows="3"></textarea></label>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+          <button type="button" id="cancel-booking-edit" class="action-btn">Cancel</button>
           <button type="submit" class="btn-solid">Save Changes</button>
         </div>
       </form>
@@ -1073,6 +1206,39 @@
         !booking.check_out_date;
     }
 
+    function isGroupBooking(booking) {
+      return /^\s*(?:Group Booking|Group Reservation)\s*:/i.test(String(booking.message || ''));
+    }
+
+    function getBookingNotes(booking) {
+      const message = String(booking.message || '');
+      const noteMatch = message.match(/\|\s*Notes:\s*([\s\S]*)$/i);
+      if (noteMatch) return noteMatch[1].trim();
+      if (/^(?:Staff Reservation|Walk-in \/ Phone Booking|Group Booking|Group Reservation)(?:\s*:|\s*\|)?/i.test(message)) {
+        return '';
+      }
+      return message;
+    }
+
+    function isGroupReservation(booking) {
+      return booking.is_reservation === true &&
+        /^\s*Group Reservation\s*:/i.test(String(booking.message || ''));
+    }
+
+    function setAdminSubtab(button, buttonSelector, panelSelector, buttonDataAttribute, panelDataAttribute) {
+      const selectedValue = button.dataset[buttonDataAttribute];
+      document.querySelectorAll(buttonSelector).forEach(tab => {
+        const selected = tab === button;
+        tab.classList.toggle('is-active', selected);
+        tab.classList.toggle('btn-solid', selected);
+        tab.classList.toggle('glass-input', !selected);
+        tab.setAttribute('aria-selected', String(selected));
+      });
+      document.querySelectorAll(panelSelector).forEach(panel => {
+        panel.hidden = panel.dataset[panelDataAttribute] !== selectedValue;
+      });
+    }
+
     function switchTab(tabName, button) {
       const panels = {
         bookings: panelBookings,
@@ -1266,6 +1432,17 @@
     tabEvents.addEventListener('click', () => switchTab('events', tabEvents));
     tabAnalytics.addEventListener('click', () => switchTab('analytics', tabAnalytics));
 
+    document.querySelectorAll('[data-booking-subtab]').forEach(button => {
+      button.addEventListener('click', () => setAdminSubtab(
+        button, '[data-booking-subtab]', '[data-booking-panel]', 'bookingSubtab', 'bookingPanel'
+      ));
+    });
+    document.querySelectorAll('[data-reservation-subtab]').forEach(button => {
+      button.addEventListener('click', () => setAdminSubtab(
+        button, '[data-reservation-subtab]', '[data-reservation-panel]', 'reservationSubtab', 'reservationPanel'
+      ));
+    });
+
     mobileMenuButton.addEventListener('click', toggleMobileMenu);
     mobileMenuCloseButton.addEventListener('click', toggleMobileMenu);
     mobileMenuOverlay.addEventListener('click', event => {
@@ -1452,15 +1629,24 @@
       const visibleBookings = searchQuery
         ? activeBookings.filter(booking => getBookingSearchText(booking).includes(searchQuery))
         : activeBookings;
-      renderBookings(visibleBookings, searchQuery.length > 0);
+      const groupSearch = document.getElementById('group-booking-search').value.toLowerCase().trim();
+      renderBookings(
+        visibleBookings.filter(booking => !isGroupBooking(booking)),
+        searchQuery.length > 0
+      );
+      renderBookings(
+        visibleBookings.filter(booking => isGroupBooking(booking) &&
+          (!groupSearch || getBookingSearchText(booking).includes(groupSearch))),
+        searchQuery.length > 0 || Boolean(groupSearch),
+        document.getElementById('group-bookings-table-body')
+      );
       const reservationSearch = document.getElementById('reservation-search').value.toLowerCase().trim();
       const reservations = allBookings.filter(booking => booking.is_reservation === true);
-      renderReservations(
-        reservationSearch
-          ? reservations.filter(booking => getReservationSearchText(booking).includes(reservationSearch))
-          : reservations,
-        Boolean(reservationSearch)
-      );
+      const visibleReservations = reservationSearch
+        ? reservations.filter(booking => getReservationSearchText(booking).includes(reservationSearch))
+        : reservations;
+      renderReservations(visibleReservations.filter(booking => !isGroupReservation(booking)), Boolean(reservationSearch));
+      renderReservations(visibleReservations.filter(isGroupReservation), Boolean(reservationSearch), document.getElementById('group-reservations-table-body'));
       renderRoomsForCurrentSearch();
       renderAnalytics();
       renderAccountingReport();
@@ -1924,7 +2110,7 @@
             type: event.event_type || 'Event',
             status: String(event.payment_status || 'Pending').trim() || 'Pending',
             statusKey: normalizePaymentStatus(event.payment_status),
-            amount: getAccountingAmount(event, false) ?? 0
+            amount: getEventNetAmount(event)
           };
         })
         .filter(row => row.dates.some(date => date.key >= range.start && date.key <= range.end))
@@ -2033,8 +2219,7 @@
     }
 
     // Render helper function for tables & search
-    function renderBookings(bookingsToRender, expandMatchingGroups = false) {
-      const tbody = document.getElementById('bookings-table-body');
+    function renderBookings(bookingsToRender, expandMatchingGroups = false, tbody = document.getElementById('bookings-table-body')) {
       tbody.replaceChildren();
 
       if (bookingsToRender.length === 0) {
@@ -2161,8 +2346,7 @@
       };
     }
 
-    function renderReservations(reservations, expandMatchingGroups = false) {
-      const tbody = document.getElementById('reservations-table-body');
+    function renderReservations(reservations, expandMatchingGroups = false, tbody = document.getElementById('reservations-table-body')) {
       tbody.replaceChildren();
 
       if (reservations.length === 0) {
@@ -2218,9 +2402,10 @@
       const rate = parseAccountingAmount(booking.payment_amount);
       const totalYield = getBookingTotalYield(booking);
       const isCheckedOut = booking.stay_status === 'Checked-Out';
+      const checkInDue = isReservationDueToday(booking);
       tbody.insertAdjacentHTML('beforeend', `
-        <tr ${dateGroupKey ? `data-reservation-date-group="${escapeHTML(dateGroupKey)}"` : ''} style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
-          <td data-label="Guest Name"><strong style="${isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : ''}">${escapeHTML(booking.guest_name || 'N/A')}</strong></td>
+        <tr class="${checkInDue ? 'booking-checkin-due' : ''}" ${dateGroupKey ? `data-reservation-date-group="${escapeHTML(dateGroupKey)}"` : ''} style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
+          <td data-label="Guest Name"><strong style="${isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : ''}">${escapeHTML(booking.guest_name || 'N/A')}</strong>${getBookingNotes(booking) ? `<small class="booking-note">${escapeHTML(getBookingNotes(booking))}</small>` : ''}</td>
           <td data-label="Phone / WhatsApp">${escapeHTML(booking.guest_phone || 'N/A')}</td>
           <td data-label="Room Type">${escapeHTML(roomType)}</td>
           <td data-label="Room No.">${escapeHTML(booking.room_number || '—')}</td>
@@ -2239,7 +2424,7 @@
           <td data-label="Actions" class="booking-actions-cell">
             <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="reservation-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'reservation')}">•••</button>
             <div id="reservation-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Reservation actions" hidden>
-              <button class="action-btn" type="button" data-reservation-convert-id="${escapeHTML(booking.id)}">Convert to Active Booking / Check-In</button>
+              <button class="action-btn" type="button" data-reservation-convert-id="${escapeHTML(booking.id)}">${checkInDue ? 'Check In Today' : 'Convert to Active Booking / Check-In'}</button>
               <button class="action-btn" type="button" data-reservation-edit-id="${escapeHTML(booking.id)}">Edit Reservation</button>
               <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(booking.payment_status || 'Pending')}" data-room-type="${escapeHTML(roomType)}">${isPaidStatus(booking.payment_status) ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
               <button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button>
@@ -2266,12 +2451,14 @@
           : null;
         const isCheckedOut = booking.stay_status === 'Checked-Out';
         const textStyle = isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : '';
+        const checkInDue = isReservationDueToday(booking);
 
         tbody.insertAdjacentHTML('beforeend', `
-          <tr class="${isUnread ? 'unread-booking' : ''}" ${dateGroupKey ? `data-booking-date-group="${escapeHTML(dateGroupKey)}"` : ''} style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
+          <tr class="${isUnread ? 'unread-booking ' : ''}${checkInDue ? 'booking-checkin-due' : ''}" ${dateGroupKey ? `data-booking-date-group="${escapeHTML(dateGroupKey)}"` : ''} style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
             <td data-label="Guest Name">
               <strong style="${textStyle}">${escapeHTML(booking.guest_name || 'N/A')}</strong>
               ${isReservationPayment(booking) ? '<small class="booking-origin-badge">Reservation origin</small>' : ''}
+              ${getBookingNotes(booking) ? `<small class="booking-note">${escapeHTML(getBookingNotes(booking))}</small>` : ''}
               ${isUnread ? '<span style="display:inline-block; width:8px; height:8px; background:var(--color-brand-orange); border-radius:50%; margin-left:6px;" title="New booking"></span>' : ''}
             </td>
             <td data-label="Phone / WhatsApp" style="${textStyle}">${escapeHTML(booking.guest_phone || 'N/A')}</td>
@@ -2309,11 +2496,12 @@
             <td data-label="Actions" class="booking-actions-cell">
               <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="booking-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
               <div id="booking-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
+                <button class="action-btn" type="button" data-booking-edit-id="${escapeHTML(booking.id)}">Edit Booking</button>
                 <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(actualPaymentStatus)}" data-room-type="${escapeHTML(roomType)}">${isPaid ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
                 ${!isReservationPayment(booking) ? `<button class="action-btn" type="button" data-booking-reserve-id="${escapeHTML(booking.id)}">Pay / Reserve with Actual Date</button>` : ''}
                 ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button><button class="action-btn" type="button" data-booking-discount-edit-id="${escapeHTML(booking.id)}">Edit Discount</button><button class="action-btn" type="button" data-booking-discount-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Discount</button><button class="action-btn" type="button" data-booking-discount-cancel style="display: none;">Cancel Discount Edit</button>` : ''}
                 ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
-                ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
+                ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">${checkInDue ? 'Check In Today' : 'Check-In'}</button>` : ''}
                 ${stayStatus === 'Checked-In' ? `<button class="action-btn" type="button" style="border-color: var(--text-muted); color: var(--text-muted);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-Out">Check-Out</button>` : ''}
                 ${isUnread ? `<button class="action-btn" type="button" style="border-color: var(--color-brand-orange); color: var(--color-brand-orange);" data-booking-read-id="${escapeHTML(booking.id)}">Mark Read</button>` : ''}
                 <button class="action-btn booking-delete-action" type="button" data-booking-delete-id="${escapeHTML(booking.id)}">Delete</button>
@@ -2348,16 +2536,26 @@
       }
     }
 
-    document.getElementById('bookings-table-body').addEventListener('click', event => {
+    function handleBookingTableClick(event) {
       const groupToggle = event.target.closest('button[data-booking-group-toggle]');
       if (groupToggle) {
         const isExpanded = groupToggle.getAttribute('aria-expanded') === 'true';
         const groupKey = groupToggle.dataset.bookingGroupToggle;
         groupToggle.setAttribute('aria-expanded', String(!isExpanded));
-        document.querySelectorAll(`#bookings-table-body tr[data-booking-date-group="${groupKey}"]`)
+        event.currentTarget.querySelectorAll(`tr[data-booking-date-group="${groupKey}"]`)
           .forEach(row => {
             row.hidden = isExpanded;
           });
+        return;
+      }
+
+      const editButton = event.target.closest('button[data-booking-edit-id]');
+      if (editButton) {
+        const booking = allBookings.find(item =>
+          String(item.id) === String(editButton.dataset.bookingEditId)
+        );
+        if (booking?.is_reservation === true) openReservationEdit(booking.id);
+        else openBookingEdit(editButton.dataset.bookingEditId);
         return;
       }
 
@@ -2449,13 +2647,23 @@
 
       const stayButton = event.target.closest('button[data-booking-stay-id]');
       if (stayButton) {
-        updateStayStatus(stayButton.dataset.bookingStayId, stayButton.dataset.stayStatus);
+        const booking = allBookings.find(item =>
+          String(item.id) === String(stayButton.dataset.bookingStayId)
+        );
+        if (booking?.is_reservation === true && stayButton.dataset.stayStatus === 'Checked-In') {
+          convertReservationToActiveBooking(booking.id);
+        } else {
+          updateStayStatus(stayButton.dataset.bookingStayId, stayButton.dataset.stayStatus);
+        }
         return;
       }
 
       const readButton = event.target.closest('button[data-booking-read-id]');
       if (readButton) markAsRead(readButton.dataset.bookingReadId);
-    });
+    }
+
+    document.getElementById('bookings-table-body').addEventListener('click', handleBookingTableClick);
+    document.getElementById('group-bookings-table-body').addEventListener('click', handleBookingTableClick);
 
     document.getElementById('group-check-in').addEventListener('click', () =>
       updateGroupStayStatus('Checked-In')
@@ -2464,13 +2672,143 @@
       updateGroupStayStatus('Checked-Out')
     );
 
-    document.getElementById('reservations-table-body').addEventListener('click', event => {
+    const bookingEditDialog = document.getElementById('booking-edit-dialog');
+    const bookingEditForm = document.getElementById('booking-edit-form');
+
+    function openBookingEdit(id) {
+      const booking = allBookings.find(item =>
+        String(item.id) === String(id) && item.is_reservation !== true
+      );
+      if (!booking) {
+        alert('This booking is no longer available to edit. Refresh the Bookings tab and try again.');
+        return;
+      }
+
+      bookingEditForm.dataset.bookingId = booking.id;
+      document.getElementById('edit-booking-name').value = booking.guest_name || '';
+      document.getElementById('edit-booking-phone').value = booking.guest_phone || '';
+      document.getElementById('edit-booking-checkin').value = String(booking.check_in_date || '').slice(0, 10);
+      document.getElementById('edit-booking-checkout').value = String(booking.check_out_date || '').slice(0, 10);
+      const roomTypeSelect = document.getElementById('edit-booking-room-type');
+      const roomType = booking.room_type || booking.room_tier || getBookingRoomType(booking) || '';
+      if (roomType && !Array.from(roomTypeSelect.options).some(option => option.value === roomType)) {
+        const option = document.createElement('option');
+        option.value = roomType;
+        option.textContent = roomType;
+        roomTypeSelect.appendChild(option);
+      }
+      roomTypeSelect.value = roomType;
+      document.getElementById('edit-booking-room-number').value = booking.room_number || '';
+      document.getElementById('edit-booking-rate').value = booking.payment_amount ?? '';
+      document.getElementById('edit-booking-discount').value = getBookingDiscountAmount(booking);
+      document.getElementById('edit-booking-payment-status').value =
+        isPaidStatus(booking.payment_status) ? 'Paid' : 'Pending';
+      document.getElementById('edit-booking-notes').value = getBookingNotes(booking);
+      bookingEditDialog.showModal();
+    }
+
+    document.getElementById('cancel-booking-edit')
+      .addEventListener('click', () => bookingEditDialog.close());
+
+    bookingEditForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const checkInDate = document.getElementById('edit-booking-checkin').value;
+      const checkOutDate = document.getElementById('edit-booking-checkout').value;
+      const guestName = document.getElementById('edit-booking-name').value.trim();
+      const guestPhone = document.getElementById('edit-booking-phone').value.trim();
+      const roomType = document.getElementById('edit-booking-room-type').value;
+      const roomNumber = document.getElementById('edit-booking-room-number').value.trim();
+      const ratePerNight = parseAccountingAmount(document.getElementById('edit-booking-rate').value);
+      const discountAmount = parseAccountingAmount(document.getElementById('edit-booking-discount').value);
+      if (!guestName || !guestPhone || !roomType || !checkInDate || !checkOutDate ||
+          checkOutDate <= checkInDate || ratePerNight === null || ratePerNight <= 0 ||
+          discountAmount === null) {
+        alert('Complete the booking details with valid dates, rate, and discount.');
+        return;
+      }
+
+      const saveButton = bookingEditForm.querySelector('button[type="submit"]');
+      saveButton.disabled = true;
+      try {
+        const bookingId = bookingEditForm.dataset.bookingId;
+        const booking = allBookings.find(item =>
+          String(item.id) === String(bookingId) && item.is_reservation !== true
+        );
+        if (!booking) {
+          alert('Unable to verify this booking. Refresh the table and try again.');
+          return;
+        }
+        if (roomNumber) {
+          const { data: room, error: roomError } = await _supabase
+            .from('rooms')
+            .select('room_number, room_type, status')
+            .eq('room_number', roomNumber)
+            .maybeSingle();
+          if (roomError) {
+            alert(`Unable to verify Room ${roomNumber}: ${roomError.message}`);
+            return;
+          }
+          if (!room || !isRoomReservableForDates(room)) {
+            alert(`Room ${roomNumber} does not exist or is not available for reservations.`);
+            return;
+          }
+          if (room.room_type && normalizeRoomType(room.room_type) !== normalizeRoomType(roomType)) {
+            alert(`Room ${roomNumber} is a ${room.room_type} room, not ${roomType}.`);
+            return;
+          }
+          const { conflicts, error: conflictError } = await getRoomDateConflicts(
+            roomNumber, checkInDate, checkOutDate, bookingId
+          );
+          if (conflictError) {
+            alert(`Unable to check room availability: ${conflictError.message}`);
+            return;
+          }
+          if (conflicts.length > 0) {
+            alert(`Room ${roomNumber} is already booked during those dates.`);
+            return;
+          }
+        }
+
+        const paymentStatus = document.getElementById('edit-booking-payment-status').value;
+        const bookingUpdate = {
+          guest_name: guestName,
+          guest_phone: guestPhone,
+          check_in_date: checkInDate,
+          check_out_date: checkOutDate,
+          room_type: roomType,
+          room_number: roomNumber || null,
+          payment_amount: ratePerNight,
+          discount_amount: discountAmount,
+          payment_status: paymentStatus,
+          paid_at: paymentStatus === 'Paid' ? booking.paid_at || new Date().toISOString() : null,
+          message: isGroupBooking(booking)
+            ? `Group Booking: ${guestName} | Room: ${roomType} | Notes: ${document.getElementById('edit-booking-notes').value.trim()}`
+            : document.getElementById('edit-booking-notes').value.trim()
+        };
+        const { error } = await _supabase.from('bookings').update(bookingUpdate).eq('id', bookingId);
+        if (error) {
+          alert(`Unable to save booking: ${error.message}`);
+          return;
+        }
+        bookingEditDialog.close();
+        if (!await fetchBookings()) {
+          alert('Booking was saved, but the views could not be refreshed. Please reload the page.');
+        }
+      } catch (error) {
+        console.error('Unable to edit booking:', error);
+        alert(`Unable to save booking: ${error.message || error}`);
+      } finally {
+        saveButton.disabled = false;
+      }
+    });
+
+    function handleReservationTableClick(event) {
       const groupToggle = event.target.closest('button[data-reservation-group-toggle]');
       if (groupToggle) {
         const isExpanded = groupToggle.getAttribute('aria-expanded') === 'true';
         const groupKey = groupToggle.dataset.reservationGroupToggle;
         groupToggle.setAttribute('aria-expanded', String(!isExpanded));
-        document.querySelectorAll(`#reservations-table-body tr[data-reservation-date-group="${groupKey}"]`)
+        event.currentTarget.querySelectorAll(`tr[data-reservation-date-group="${groupKey}"]`)
           .forEach(row => {
             row.hidden = isExpanded;
           });
@@ -2528,7 +2866,10 @@
 
       const dateCancelButton = event.target.closest('button[data-booking-dates-cancel]');
       if (dateCancelButton) setBookingDateEditor(dateCancelButton.closest('tr'), false);
-    });
+    }
+
+    document.getElementById('reservations-table-body').addEventListener('click', handleReservationTableClick);
+    document.getElementById('group-reservations-table-body').addEventListener('click', handleReservationTableClick);
 
     const reservationEditDialog = document.getElementById('reservation-edit-dialog');
     const reservationEditForm = document.getElementById('reservation-edit-form');
@@ -2561,7 +2902,7 @@
       document.getElementById('edit-reservation-discount').value = getBookingDiscountAmount(booking);
       document.getElementById('edit-reservation-date').value =
         getLagosDateInfo(booking.reserved_at || booking.paid_at || booking.created_at)?.key || '';
-      document.getElementById('edit-reservation-notes').value = booking.message || '';
+      document.getElementById('edit-reservation-notes').value = getBookingNotes(booking);
       reservationEditDialog.showModal();
     }
 
@@ -2657,7 +2998,9 @@
             discount_amount: discountAmount,
             reserved_at: reservedAt,
             paid_at: reservedAt,
-            message: document.getElementById('edit-reservation-notes').value.trim()
+            message: isGroupReservation(booking)
+              ? `Group Reservation: ${guestName} | Room: ${roomType} | Notes: ${document.getElementById('edit-reservation-notes').value.trim()}`
+              : document.getElementById('edit-reservation-notes').value.trim()
           })
           .eq('id', bookingId)
           .eq('is_reservation', true);
@@ -3178,9 +3521,9 @@
     }
 
     async function updateGroupStayStatus(newStatus) {
-      const guestName = document.getElementById('group-booking-name').value.trim();
+      const guestName = document.getElementById('group-stay-name').value.trim();
       const requestedRoomNumbers = [...new Set(
-        document.getElementById('group-room-numbers').value
+        document.getElementById('group-stay-rooms').value
           .split(',')
           .map(roomNumber => roomNumber.trim())
           .filter(Boolean)
@@ -3195,7 +3538,7 @@
           guestName.toLowerCase();
         const sameRoom = requestedRoomNumbers.includes(String(booking.room_number || '').trim());
         const isVisibleBooking = booking.is_reservation !== true || isReservationDueToday(booking);
-        return sameGuest && sameRoom && isVisibleBooking &&
+        return isGroupBooking(booking) && sameGuest && sameRoom && isVisibleBooking &&
           !isCancelledOrCheckedOutBooking(booking);
       });
 
@@ -3235,9 +3578,17 @@
       actionButton.disabled = true;
       try {
         const bookingIds = groupBookings.map(booking => booking.id);
+        const bookingUpdate = newStatus === 'Checked-In'
+          ? {
+              stay_status: newStatus,
+              booking_status: 'Active',
+              is_reservation: false,
+              is_read: true
+            }
+          : { stay_status: newStatus };
         const { error: bookingError } = await _supabase
           .from('bookings')
-          .update({ stay_status: newStatus })
+          .update(bookingUpdate)
           .in('id', bookingIds);
         if (bookingError) {
           alert(`Unable to ${actionLabel} this group: ${bookingError.message}`);
@@ -3339,12 +3690,33 @@
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase().trim();
-        const filtered = allBookings
-          .filter(booking => booking.is_reservation !== true)
-          .filter(booking => getBookingSearchText(booking).includes(query));
-        renderBookings(filtered, query.length > 0);
+        const activeBookings = allBookings.filter(booking =>
+          booking.is_reservation !== true || isReservationDueToday(booking)
+        );
+        const filtered = activeBookings.filter(booking =>
+          getBookingSearchText(booking).includes(query)
+        );
+        renderBookings(filtered.filter(booking => !isGroupBooking(booking)), Boolean(query));
+        const groupQuery = document.getElementById('group-booking-search').value.toLowerCase().trim();
+        renderBookings(
+          filtered.filter(booking => isGroupBooking(booking) &&
+            (!groupQuery || getBookingSearchText(booking).includes(groupQuery))),
+          Boolean(query || groupQuery),
+          document.getElementById('group-bookings-table-body')
+        );
       });
     }
+    document.getElementById('group-booking-search').addEventListener('input', () => {
+      const query = document.getElementById('group-booking-search').value.toLowerCase().trim();
+      const bookingQuery = searchInput.value.toLowerCase().trim();
+      const filtered = allBookings.filter(booking =>
+        (booking.is_reservation !== true || isReservationDueToday(booking)) &&
+        isGroupBooking(booking) &&
+        getBookingSearchText(booking).includes(query) &&
+        getBookingSearchText(booking).includes(bookingQuery)
+      );
+      renderBookings(filtered, Boolean(query || bookingQuery), document.getElementById('group-bookings-table-body'));
+    });
 
     const reservationSearchInput = document.getElementById('reservation-search');
     reservationSearchInput.addEventListener('input', () => {
@@ -3352,7 +3724,8 @@
       const reservations = allBookings
         .filter(booking => booking.is_reservation === true)
         .filter(booking => getReservationSearchText(booking).includes(query));
-      renderReservations(reservations, query.length > 0);
+      renderReservations(reservations.filter(booking => !isGroupReservation(booking)), Boolean(query));
+      renderReservations(reservations.filter(isGroupReservation), Boolean(query), document.getElementById('group-reservations-table-body'));
     });
 
     async function fetchInquiries() {
@@ -3427,7 +3800,9 @@
       if (error) {
         console.error('Error fetching event bookings:', error);
         tbody.innerHTML =
-          '<tr><td colspan="9" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load event bookings. Check the console for details.</td></tr>';
+          '<tr><td colspan="10" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load event bookings. Check the console for details.</td></tr>';
+        document.getElementById('event-reservations-table-body').innerHTML =
+          '<tr><td colspan="9" style="text-align: center; color: var(--color-ash-gray); padding: 24px;">Unable to load event reservations. Check the console for details.</td></tr>';
         return false;
       }
 
@@ -3437,6 +3812,7 @@
       badge.textContent = String(unreadEvents);
       badge.style.display = unreadEvents > 0 ? 'inline-block' : 'none';
       renderEvents(allEvents);
+      renderEventReservations(allEvents);
       renderAnalytics();
       renderEventAccountingReport();
       return true;
@@ -3449,7 +3825,7 @@
       if (eventsToRender.length === 0) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 9;
+        cell.colSpan = 10;
         cell.style.cssText = 'text-align: center; color: var(--color-ash-gray); padding: 24px;';
         cell.textContent = 'No event bookings found.';
         row.appendChild(cell);
@@ -3472,7 +3848,7 @@
         const values = [
           ['Client', event.guest_name || 'N/A'],
           ['Contact', event.guest_phone || 'N/A'],
-          ['Execution Date', event.event_date || 'TBD'],
+          ['Execution Date', `${formatBookingDate(event.event_date)}${event.start_time ? `, ${String(event.start_time).slice(0, 5)} WAT` : ''}`],
           ['Event Classification', event.event_type || 'N/A'],
           ['Capacity', event.guest_count ?? '0']
         ];
@@ -3516,6 +3892,12 @@
         priceCell.textContent = `₦${(Number(event.payment_amount) || 0).toLocaleString('en-NG')}`;
         row.insertBefore(priceCell, statusCell);
 
+        const discountCell = document.createElement('td');
+        discountCell.dataset.label = 'Discount (₦)';
+        discountCell.style.textAlign = 'right';
+        discountCell.textContent = formatAccountingCurrency(parseAccountingAmount(event.discount_amount) ?? 0);
+        row.insertBefore(discountCell, statusCell);
+
         const eventStatusCell = document.createElement('td');
         eventStatusCell.dataset.label = 'Event Status';
         const eventStatusLabel = document.createElement('strong');
@@ -3558,14 +3940,69 @@
       });
     }
 
-    document.getElementById('events-table-body').addEventListener('click', event => {
-      const trigger = event.target.closest('[data-event-actions-trigger]');
+    function getEventNetAmount(event) {
+      return Math.max(0, Number((
+        (getAccountingAmount(event, false) ?? 0) -
+        (parseAccountingAmount(event.discount_amount) ?? 0)
+      ).toFixed(2)));
+    }
+
+    function renderEventReservations(eventsToRender = allEvents) {
+      const tbody = document.getElementById('event-reservations-table-body');
+      tbody.replaceChildren();
+      if (eventsToRender.length === 0) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 9;
+        cell.textContent = 'No event reservations found.';
+        row.appendChild(cell);
+        tbody.appendChild(row);
+        return;
+      }
+
+      eventsToRender.forEach(eventBooking => {
+        const row = document.createElement('tr');
+        row.dataset.eventId = eventBooking.id;
+        const dateLabel = formatBookingDate(eventBooking.event_date);
+        const eventTime = [eventBooking.start_time, eventBooking.end_time].filter(Boolean).join(' – ') || 'Time TBD';
+        [
+          ['Client', eventBooking.guest_name || 'N/A'],
+          ['Date / Time', `${dateLabel}, ${eventTime} WAT`],
+          ['Event Type', eventBooking.event_type || 'Event'],
+          ['Capacity', eventBooking.guest_count ?? 0],
+          ['Timing / Date Notes', eventBooking.event_notes || '—'],
+          ['Discount', formatAccountingCurrency(parseAccountingAmount(eventBooking.discount_amount) ?? 0)],
+          ['Net Value', formatAccountingCurrency(getEventNetAmount(eventBooking))],
+          ['Payment', eventBooking.payment_status || 'Pending']
+        ].forEach(([label, value]) => {
+          const cell = document.createElement('td');
+          cell.dataset.label = label;
+          cell.textContent = String(value);
+          row.appendChild(cell);
+        });
+        const actions = document.createElement('td');
+        actions.dataset.label = 'Actions';
+        actions.className = 'booking-actions-cell';
+        actions.innerHTML = `
+          <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-label="Open event reservation actions">•••</button>
+          <div class="booking-actions-menu" role="group" aria-label="Event reservation actions" hidden>
+            <button class="action-btn" type="button" data-event-reservation-action="edit">Edit Reservation</button>
+            ${eventBooking.event_status === 'Confirmed' ? '' : '<button class="action-btn" type="button" data-event-reservation-action="confirm">Convert to Confirmed Event Booking</button>'}
+            <button class="action-btn booking-delete-action" type="button" data-event-reservation-action="delete">Delete</button>
+          </div>`;
+        row.appendChild(actions);
+        tbody.appendChild(row);
+      });
+    }
+
+    function handleEventBookingTableClick(event) {
+      const trigger = event.target.closest('[data-event-actions-trigger], [data-booking-actions-trigger]');
       if (trigger) {
         toggleBookingActionMenu(trigger);
         return;
       }
 
-      const action = event.target.closest('button[data-event-action]');
+      const action = event.target.closest('button[data-event-action], button[data-event-reservation-action]');
       if (!action) return;
       const row = action.closest('tr');
       const eventId = row?.dataset.eventId;
@@ -3573,7 +4010,7 @@
       action.closest('.booking-actions-cell') && closeBookingActionMenu(action.closest('.booking-actions-cell'));
       if (!eventBooking) return;
 
-      switch (action.dataset.eventAction) {
+      switch (action.dataset.eventAction || action.dataset.eventReservationAction) {
         case 'edit':
           openEventEdit(eventBooking);
           break;
@@ -3592,8 +4029,14 @@
         case 'delete':
           deleteEventBooking(eventBooking.id);
           break;
+        case 'confirm':
+          updateEventStatus(eventBooking.id, 'Confirmed');
+          break;
       }
-    });
+    }
+
+    document.getElementById('events-table-body').addEventListener('click', handleEventBookingTableClick);
+    document.getElementById('event-reservations-table-body').addEventListener('click', handleEventBookingTableClick);
 
     const eventEditDialog = document.getElementById('event-edit-dialog');
     const eventEditForm = document.getElementById('event-edit-form');
@@ -3603,6 +4046,8 @@
       document.getElementById('edit-event-client').value = eventBooking.guest_name || '';
       document.getElementById('edit-event-phone').value = eventBooking.guest_phone || '';
       document.getElementById('edit-event-date').value = String(eventBooking.event_date || '').slice(0, 10);
+      document.getElementById('edit-event-start-time').value = String(eventBooking.start_time || '').slice(0, 5);
+      document.getElementById('edit-event-end-time').value = String(eventBooking.end_time || '').slice(0, 5);
       const eventTypeInput = document.getElementById('edit-event-type');
       [
         [eventTypeInput, eventBooking.event_type],
@@ -3618,6 +4063,8 @@
       eventTypeInput.value = eventBooking.event_type || '';
       document.getElementById('edit-event-capacity').value = eventBooking.guest_count ?? '';
       document.getElementById('edit-event-price').value = eventBooking.payment_amount ?? '';
+      document.getElementById('edit-event-discount').value = parseAccountingAmount(eventBooking.discount_amount) ?? 0;
+      document.getElementById('edit-event-notes').value = eventBooking.event_notes || '';
       document.getElementById('edit-event-payment-status').value = eventBooking.payment_status || 'Pending';
       document.getElementById('edit-event-status').value = eventBooking.event_status || 'Upcoming';
       document.getElementById('edit-event-is-read').checked = eventBooking.is_read === true;
@@ -3630,8 +4077,12 @@
       event.preventDefault();
       const capacity = Number.parseInt(document.getElementById('edit-event-capacity').value, 10);
       const amount = parseAccountingAmount(document.getElementById('edit-event-price').value);
-      if (!Number.isInteger(capacity) || capacity < 1 || amount === null || amount <= 0) {
-        alert('Enter a valid capacity and contract value greater than zero.');
+      const discount = parseAccountingAmount(document.getElementById('edit-event-discount').value);
+      const startTime = document.getElementById('edit-event-start-time').value;
+      const endTime = document.getElementById('edit-event-end-time').value;
+      if (!Number.isInteger(capacity) || capacity < 1 || amount === null || amount <= 0 ||
+          discount === null || discount > amount || (startTime && endTime && endTime <= startTime)) {
+        alert('Enter valid capacity, timing, discount, and contract value.');
         return;
       }
       const guestName = document.getElementById('edit-event-client').value.trim();
@@ -3652,16 +4103,24 @@
             guest_name: guestName,
             guest_phone: guestPhone,
             event_date: eventDate,
+            start_time: startTime || null,
+            end_time: endTime || null,
             event_type: eventType,
             guest_count: capacity,
             payment_amount: amount,
+            discount_amount: discount,
+            event_notes: document.getElementById('edit-event-notes').value.trim(),
             payment_status: document.getElementById('edit-event-payment-status').value,
             event_status: document.getElementById('edit-event-status').value,
             is_read: document.getElementById('edit-event-is-read').checked
           })
           .eq('id', eventEditForm.dataset.eventId);
         if (error) {
-          alert(`Unable to save event booking: ${error.message}`);
+          const detailsSchemaError = /start_time|end_time|discount_amount|event_notes/i.test(error.message) &&
+            /schema cache|column|does not exist/i.test(error.message);
+          alert(detailsSchemaError
+            ? `Apply supabase-event-booking-details-migration.sql and reload the API schema cache. Details: ${error.message}`
+            : `Unable to save event booking: ${error.message}`);
           return;
         }
 
@@ -4092,11 +4551,11 @@
       }, 0);
       const paidEventRevenue = periodEvents.reduce((total, event) => {
         if (!isPaidStatus(event.payment_status)) return total;
-        return total + (getAccountingAmount(event, false) || 0);
+        return total + getEventNetAmount(event);
       }, 0);
       const pendingEventAmount = periodEvents.reduce((total, event) => {
         if (!isPendingStatus(event.payment_status)) return total;
-        return total + (getAccountingAmount(event, false) || 0);
+        return total + getEventNetAmount(event);
       }, 0);
       const totalPaidRevenue = paidRevenue + reservationPaidRevenue + paidEventRevenue;
       const totalDiscount = periodBookings.reduce((total, booking) =>
@@ -4265,6 +4724,44 @@
       await fetchRooms();
     }
 
+    function parseRoomNumberList(value) {
+      return String(value || '').split(/[,\n;]/)
+        .map(roomNumber => roomNumber.trim())
+        .filter(Boolean);
+    }
+
+    function hasValidStayDateRange(checkIn, checkOut) {
+      const isValidDate = value => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+        const date = new Date(`${value}T00:00:00Z`);
+        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+      };
+      return isValidDate(checkIn) && isValidDate(checkOut) && checkOut > checkIn;
+    }
+
+    async function verifyRoomForDateRange(roomNumber, roomType, checkIn, checkOut, excludeBookingId = null) {
+      const { data: room, error: roomError } = await _supabase
+        .from('rooms')
+        .select('room_number, room_type, status')
+        .eq('room_number', roomNumber)
+        .maybeSingle();
+      if (roomError) return { error: `Unable to verify Room ${roomNumber}: ${roomError.message}` };
+      if (!room) return { error: `Room ${roomNumber} does not exist.` };
+      if (!isRoomReservableForDates(room)) {
+        return { error: `Room ${roomNumber} is currently ${room.status || 'not marked Available'}.` };
+      }
+      if (room.room_type && roomType && normalizeRoomType(room.room_type) !== normalizeRoomType(roomType)) {
+        return { error: `Room ${roomNumber} is a ${room.room_type} room, not ${roomType}.` };
+      }
+
+      const { conflicts, error: conflictError } = await getRoomDateConflicts(
+        roomNumber, checkIn, checkOut, excludeBookingId
+      );
+      if (conflictError) return { error: `Unable to check room availability: ${conflictError.message}` };
+      if (conflicts.length > 0) return { error: `Room ${roomNumber} is already booked during those dates.` };
+      return { room };
+    }
+
     // Handle Manual/Walk-in Bookings by Staff
     const manualForm = document.getElementById('manual-booking-form');
     if (manualForm) {
@@ -4414,6 +4911,149 @@
       });
     }
 
+    const groupBookingForm = document.getElementById('group-booking-form');
+    groupBookingForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const roomNumbers = parseRoomNumberList(document.getElementById('group-booking-rooms').value);
+      const checkInDate = document.getElementById('group-booking-checkin').value;
+      const checkOutDate = document.getElementById('group-booking-checkout').value;
+      const guestName = document.getElementById('group-booking-name').value.trim();
+      const guestPhone = document.getElementById('group-booking-phone').value.trim();
+      const roomType = document.getElementById('group-booking-room-type').value;
+      const ratePerNight = parseAccountingAmount(document.getElementById('group-booking-rate').value);
+      const discountAmount = parseAccountingAmount(document.getElementById('group-booking-discount').value);
+      if (!guestName || !guestPhone || !roomType || !hasValidStayDateRange(checkInDate, checkOutDate) ||
+          roomNumbers.length === 0 || new Set(roomNumbers).size !== roomNumbers.length ||
+          ratePerNight === null || ratePerNight <= 0 || discountAmount === null) {
+        alert('Enter guest details, unique room numbers, valid dates, rate, and discount for the group booking.');
+        return;
+      }
+
+      const submitButton = groupBookingForm.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      try {
+        const verifiedRooms = [];
+        for (const roomNumber of roomNumbers) {
+          const result = await verifyRoomForDateRange(
+            roomNumber, roomType, checkInDate, checkOutDate
+          );
+          if (result.error) {
+            alert(result.error);
+            return;
+          }
+          verifiedRooms.push(result.room);
+        }
+
+        const paidAt = new Date().toISOString();
+        const rows = verifiedRooms.map(room => ({
+          guest_name: guestName,
+          guest_phone: guestPhone,
+          room_type: roomType,
+          room_number: String(room.room_number),
+          check_in_date: checkInDate,
+          check_out_date: checkOutDate,
+          payment_amount: ratePerNight,
+          discount_amount: discountAmount,
+          message: `Group Booking: ${guestName} | Room: ${roomType} | Notes: ${document.getElementById('group-booking-notes').value.trim()}`,
+          payment_status: 'Paid',
+          paid_at: paidAt,
+          booking_status: 'Active',
+          stay_status: 'Upcoming',
+          is_reservation: false,
+          is_read: true
+        }));
+        const { error: saveError } = await _supabase.from('bookings').insert(rows);
+        if (saveError) {
+          alert(`Unable to save group booking: ${saveError.message}`);
+          return;
+        }
+        groupBookingForm.reset();
+        const refreshed = await fetchBookings();
+        if (!refreshed) {
+          alert('Group booking was saved, but the views could not be refreshed. Please reload the page.');
+          return;
+        }
+        alert(`Group booking saved for ${guestName} in ${roomNumbers.length} rooms.`);
+      } catch (error) {
+        console.error('Unable to save group booking:', error);
+        alert(`Unable to save group booking: ${error.message || error}`);
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    const groupReservationForm = document.getElementById('group-reservation-form');
+    groupReservationForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const roomNumbers = parseRoomNumberList(document.getElementById('group-reservation-rooms').value);
+      const checkInDate = document.getElementById('group-reservation-checkin').value;
+      const checkOutDate = document.getElementById('group-reservation-checkout').value;
+      const reservationDate = document.getElementById('group-reservation-date').value;
+      const guestName = document.getElementById('group-reservation-name').value.trim();
+      const guestPhone = document.getElementById('group-reservation-phone').value.trim();
+      const ratePerNight = parseAccountingAmount(document.getElementById('group-reservation-rate').value);
+      const discountAmount = parseAccountingAmount(document.getElementById('group-reservation-discount').value);
+      if (!guestName || !guestPhone || !hasValidStayDateRange(checkInDate, checkOutDate) ||
+          roomNumbers.length === 0 || new Set(roomNumbers).size !== roomNumbers.length ||
+          ratePerNight === null || ratePerNight <= 0 || discountAmount === null ||
+          !getLagosDateInfo(`${reservationDate}T12:00:00+01:00`)) {
+        alert('Enter guest details, unique room numbers, valid dates, rate, discount, and reservation date.');
+        return;
+      }
+
+      const submitButton = groupReservationForm.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      try {
+        const verifiedRooms = [];
+        for (const roomNumber of roomNumbers) {
+          const result = await verifyRoomForDateRange(roomNumber, '', checkInDate, checkOutDate);
+          if (result.error) {
+            alert(result.error);
+            return;
+          }
+          verifiedRooms.push(result.room);
+        }
+
+        const reservedAt = new Date(`${reservationDate}T12:00:00+01:00`).toISOString();
+        const notes = document.getElementById('group-reservation-notes').value.trim();
+        const rows = verifiedRooms.map(room => ({
+          guest_name: guestName,
+          guest_phone: guestPhone,
+          room_type: room.room_type || 'Room',
+          room_number: String(room.room_number),
+          check_in_date: checkInDate,
+          check_out_date: checkOutDate,
+          payment_amount: ratePerNight,
+          discount_amount: discountAmount,
+          message: `Group Reservation: ${guestName} | Room: ${room.room_type || 'Room'} | Notes: ${notes}`,
+          payment_status: 'Paid',
+          paid_at: reservedAt,
+          reserved_at: reservedAt,
+          is_reservation: true,
+          stay_status: 'Upcoming',
+          booking_status: 'Active',
+          is_read: true
+        }));
+        const { error: saveError } = await _supabase.from('bookings').insert(rows);
+        if (saveError) {
+          alert(`Unable to save group reservation: ${saveError.message}`);
+          return;
+        }
+        groupReservationForm.reset();
+        document.getElementById('group-reservation-date').value = getLagosDateInfo(new Date()).key;
+        if (!await fetchBookings()) {
+          alert('Group reservation was saved, but the views could not be refreshed. Please reload the page.');
+          return;
+        }
+        alert(`Group reservation saved for ${guestName} in ${roomNumbers.length} rooms.`);
+      } catch (error) {
+        console.error('Unable to save group reservation:', error);
+        alert(`Unable to save group reservation: ${error.message || error}`);
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
     const reservationForm = document.getElementById('manual-reservation-form');
     if (reservationForm) {
       const reservationCheckIn = document.getElementById('reservation-checkin');
@@ -4421,6 +5061,7 @@
       const reservationDate = document.getElementById('reservation-date');
       const reservationRoomNumberInput = document.getElementById('reservation-room-number');
       reservationDate.value = getLagosDateInfo(new Date()).key;
+      document.getElementById('group-reservation-date').value = getLagosDateInfo(new Date()).key;
       reservationCheckOut.addEventListener('input', () => reservationCheckOut.setCustomValidity(''));
 
       reservationForm.addEventListener('submit', async event => {
@@ -4506,7 +5147,7 @@
             check_out_date: reservationCheckOut.value,
             payment_amount: ratePerNight,
             discount_amount: discountAmount,
-            message: 'Staff Reservation',
+            message: `Staff Reservation | Notes: ${document.getElementById('reservation-notes').value.trim()}`,
             payment_status: 'Paid',
             paid_at: reservedAt,
             reserved_at: reservedAt,
@@ -4552,8 +5193,7 @@
     const manualEventForm = document.getElementById('manual-event-form');
     if (manualEventForm) {
       const eventDateInput = document.getElementById('event-date');
-      const today = new Date();
-      eventDateInput.min = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      eventDateInput.min = getLagosDateInfo(new Date()).key;
 
       manualEventForm.addEventListener('submit', async event => {
         event.preventDefault();
@@ -4561,20 +5201,37 @@
         submitButton.disabled = true;
 
         try {
+          const amount = parseAccountingAmount(document.getElementById('event-price').value);
+          const discount = parseAccountingAmount(document.getElementById('event-discount').value);
+          const startTime = document.getElementById('event-start-time').value;
+          const endTime = document.getElementById('event-end-time').value;
+          if (amount === null || amount <= 0 || discount === null || discount > amount ||
+              (startTime && endTime && endTime <= startTime)) {
+            alert('Enter a valid event price, discount, and WAT time range.');
+            return;
+          }
           const { error } = await _supabase.from('event_bookings').insert([{
             guest_name: document.getElementById('event-client').value.trim(),
             guest_phone: document.getElementById('event-phone').value.trim(),
             event_date: eventDateInput.value,
+            start_time: startTime || null,
+            end_time: endTime || null,
             event_type: document.getElementById('event-type').value,
             guest_count: Number.parseInt(document.getElementById('event-capacity').value, 10),
-            payment_amount: Number(document.getElementById('event-price').value),
+            payment_amount: amount,
+            discount_amount: discount,
+            event_notes: document.getElementById('event-notes').value.trim(),
             payment_status: 'Pending',
             event_status: 'Upcoming',
             is_read: true
           }]);
 
           if (error) {
-            alert(`Unable to save manual event: ${error.message}`);
+            const detailsSchemaError = /start_time|end_time|discount_amount|event_notes/i.test(error.message) &&
+              /schema cache|column|does not exist/i.test(error.message);
+            alert(detailsSchemaError
+              ? `Apply supabase-event-booking-details-migration.sql and reload the API schema cache. Details: ${error.message}`
+              : `Unable to save manual event: ${error.message}`);
             return;
           }
 
@@ -4589,6 +5246,63 @@
         }
       });
     }
+
+    const eventReservationForm = document.getElementById('event-reservation-form');
+    const eventReservationDate = document.getElementById('event-reservation-date');
+    eventReservationDate.min = getLagosDateInfo(new Date()).key;
+    eventReservationForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const amount = parseAccountingAmount(document.getElementById('event-reservation-price').value);
+      const discount = parseAccountingAmount(document.getElementById('event-reservation-discount').value);
+      const startTime = document.getElementById('event-reservation-start').value;
+      const endTime = document.getElementById('event-reservation-end').value;
+      if (amount === null || amount <= 0 || discount === null || discount > amount ||
+          (startTime && endTime && endTime <= startTime)) {
+        alert('Enter a valid event contract value, discount, and WAT time range.');
+        return;
+      }
+
+      const submitButton = eventReservationForm.querySelector('button[type="submit"]');
+      submitButton.disabled = true;
+      try {
+        const { error } = await _supabase.from('event_bookings').insert([{
+          guest_name: document.getElementById('event-reservation-client').value.trim(),
+          guest_phone: document.getElementById('event-reservation-phone').value.trim(),
+          event_date: eventReservationDate.value,
+          start_time: startTime || null,
+          end_time: endTime || null,
+          event_type: document.getElementById('event-reservation-type').value,
+          guest_count: Number.parseInt(document.getElementById('event-reservation-capacity').value, 10),
+          payment_amount: amount,
+          discount_amount: discount,
+          event_notes: document.getElementById('event-reservation-notes').value.trim(),
+          payment_status: 'Pending',
+          event_status: 'Upcoming',
+          is_read: true
+        }]);
+        if (error) {
+          const detailsSchemaError = /start_time|end_time|discount_amount|event_notes/i.test(error.message) &&
+            /schema cache|column|does not exist/i.test(error.message);
+          alert(detailsSchemaError
+            ? `Apply supabase-event-booking-details-migration.sql and reload the API schema cache. Details: ${error.message}`
+            : `Unable to save event reservation: ${error.message}`);
+          return;
+        }
+
+        eventReservationForm.reset();
+        eventReservationDate.min = getLagosDateInfo(new Date()).key;
+        if (!await fetchEvents()) {
+          alert('Event reservation was saved, but the views could not be refreshed. Please reload the page.');
+          return;
+        }
+        alert('Event reservation saved in the event-space booking system.');
+      } catch (error) {
+        console.error('Unable to save event reservation:', error);
+        alert(`Unable to save event reservation: ${error.message || error}`);
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
   </script>
 </body>
 </html>
