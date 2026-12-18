@@ -625,16 +625,6 @@
           <textarea id="group-booking-notes" class="glass-input" placeholder="Timing / date notes"></textarea>
           <button type="submit" class="btn-solid">Save Group Booking</button>
         </form>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; padding: 16px 0 24px; border-top: 1px solid var(--color-border);">
-          <label class="label-sm" for="group-stay-name">Bulk Check-In / Check-Out
-            <input type="text" id="group-stay-name" class="glass-input" placeholder="Guest or group name">
-          </label>
-          <label class="label-sm" for="group-stay-rooms">Room numbers (comma-separated)
-            <input type="text" id="group-stay-rooms" class="glass-input" placeholder="111, 112, 113">
-          </label>
-          <button type="button" class="btn-solid" id="group-check-in">Check In Group</button>
-          <button type="button" class="action-btn" id="group-check-out">Check Out Group</button>
-        </div>
         <div style="overflow-x: auto;">
           <table>
             <thead><tr><th>Guest / Group</th><th>Phone / WhatsApp</th><th>Room</th><th>Room No.</th><th>Check-in</th><th>Check-out</th><th>Discount</th><th>Total Yield</th><th>Payment Status</th><th>Stay Status</th><th>Actions</th></tr></thead>
@@ -2665,13 +2655,6 @@
     document.getElementById('bookings-table-body').addEventListener('click', handleBookingTableClick);
     document.getElementById('group-bookings-table-body').addEventListener('click', handleBookingTableClick);
 
-    document.getElementById('group-check-in').addEventListener('click', () =>
-      updateGroupStayStatus('Checked-In')
-    );
-    document.getElementById('group-check-out').addEventListener('click', () =>
-      updateGroupStayStatus('Checked-Out')
-    );
-
     const bookingEditDialog = document.getElementById('booking-edit-dialog');
     const bookingEditForm = document.getElementById('booking-edit-form');
 
@@ -3319,10 +3302,22 @@
       return `Room ${roomNumber} is unavailable for ${checkInDate} to ${checkOutDate}: an existing ${conflictType}${conflictDates} overlaps. Choose dates that do not overlap an existing booking or reservation.`;
     }
 
+    function getReservationConversionConflictMessage(roomNumber, reservation, conflict, room) {
+      const guestName = conflict.guest_name || 'Another guest';
+      const today = getLagosDateInfo(new Date()).key;
+      const occupiedToday = String(room.status || '').trim().toLowerCase() === 'occupied' &&
+        conflict.check_in_date <= today &&
+        conflict.check_out_date > today;
+      if (occupiedToday) {
+        return `Room ${roomNumber} is currently occupied by ${guestName} (${conflict.check_in_date} to ${conflict.check_out_date}). Check out the current guest first or wait until the reservation check-in date (${reservation.check_in_date}).`;
+      }
+      return `Room ${roomNumber} cannot be assigned: ${guestName}'s ${conflict.is_reservation === true ? 'reservation' : 'booking'} (${conflict.check_in_date} to ${conflict.check_out_date}) overlaps the reservation dates (${reservation.check_in_date} to ${reservation.check_out_date}).`;
+    }
+
     async function getRoomDateConflicts(roomNumber, checkInDate, checkOutDate, excludeBookingId = null) {
       let query = _supabase
         .from('bookings')
-        .select('id, booking_status, stay_status, is_reservation, check_in_date, check_out_date')
+        .select('id, guest_name, booking_status, stay_status, is_reservation, check_in_date, check_out_date')
         .eq('room_number', roomNumber)
         .lt('check_in_date', checkOutDate)
         .gt('check_out_date', checkInDate);
@@ -3396,10 +3391,6 @@
         }
         const alreadyAssignedToReservation =
           String(room.current_booking_id || '') === String(id);
-        if (room.status !== 'Available' && !alreadyAssignedToReservation) {
-          alert(`Room ${roomNumber} is currently ${room.status || 'not marked Available'}.`);
-          return;
-        }
         const expectedRoomType = booking.room_type || booking.room_tier || getBookingRoomType(booking);
         if (room.room_type && expectedRoomType &&
             normalizeRoomType(room.room_type) !== normalizeRoomType(expectedRoomType)) {
@@ -3418,41 +3409,55 @@
           return;
         }
         if (conflicts.length > 0) {
-          alert(getRoomDateConflictMessage(
-            roomNumber,
-            booking.check_in_date,
-            booking.check_out_date,
-            conflicts
-          ));
+          alert(getReservationConversionConflictMessage(roomNumber, booking, conflicts[0], room));
           return;
         }
 
-        let roomLockQuery = _supabase
-          .from('rooms')
-          .update({ status: 'Occupied', current_booking_id: id })
-          .eq('room_number', roomNumber);
-        roomLockQuery = alreadyAssignedToReservation
-          ? roomLockQuery.eq('current_booking_id', id)
-          : roomLockQuery.eq('status', 'Available');
-        const { data: lockedRoom, error: roomLockError } = await roomLockQuery
-          .select('room_number')
-          .maybeSingle();
-        if (roomLockError) {
-          alert(`Unable to assign Room ${roomNumber}: ${roomLockError.message}`);
+        const roomStatus = String(room.status || '').trim().toLowerCase();
+        const futureReservationOnOccupiedRoom =
+          roomStatus === 'occupied' &&
+          booking.check_in_date > getLagosDateInfo(new Date()).key &&
+          !alreadyAssignedToReservation;
+        if (roomStatus !== 'available' && !alreadyAssignedToReservation && !futureReservationOnOccupiedRoom) {
+          const currentOccupant = allBookings.find(item =>
+            String(item.id) === String(room.current_booking_id)
+          );
+          const occupantName = currentOccupant?.guest_name || 'another guest';
+          const occupantDates = currentOccupant?.check_in_date && currentOccupant?.check_out_date
+            ? ` (${currentOccupant.check_in_date} to ${currentOccupant.check_out_date})`
+            : '';
+          alert(`Room ${roomNumber} is currently ${room.status || 'unavailable'} for ${occupantName}${occupantDates}. Check out the current guest first or wait until the reservation check-in date (${booking.check_in_date}).`);
           return;
         }
-        if (!lockedRoom) {
-          alert(`Room ${roomNumber} is no longer available. Refresh and try another room.`);
-          return;
+
+        if (!futureReservationOnOccupiedRoom) {
+          let roomLockQuery = _supabase
+            .from('rooms')
+            .update({ status: 'Occupied', current_booking_id: id })
+            .eq('room_number', roomNumber);
+          roomLockQuery = alreadyAssignedToReservation
+            ? roomLockQuery.eq('current_booking_id', id)
+            : roomLockQuery.eq('status', 'Available');
+          const { data: lockedRoom, error: roomLockError } = await roomLockQuery
+            .select('room_number')
+            .maybeSingle();
+          if (roomLockError) {
+            alert(`Unable to assign Room ${roomNumber}: ${roomLockError.message}`);
+            return;
+          }
+          if (!lockedRoom) {
+            alert(`Room ${roomNumber} is no longer available. Refresh and try another room.`);
+            return;
+          }
+          roomLocked = true;
         }
-        roomLocked = true;
 
         const { data: updatedBooking, error: bookingError } = await _supabase
           .from('bookings')
           .update({
             is_reservation: false,
             room_number: roomNumber,
-            stay_status: 'Checked-In',
+            stay_status: futureReservationOnOccupiedRoom ? 'Upcoming' : 'Checked-In',
             booking_status: 'Active',
             is_read: true
           })
@@ -3462,14 +3467,19 @@
           .maybeSingle();
 
         if (bookingError || !updatedBooking) {
-          const rollbackError = await releaseReservationRoom(roomNumber, id);
+          const roomWasLocked = roomLocked;
+          const rollbackError = roomWasLocked
+            ? await releaseReservationRoom(roomNumber, id)
+            : null;
           roomLocked = false;
           if (rollbackError) {
             alert(`The reservation was not converted, and Room ${roomNumber} could not be released: ${rollbackError}`);
           } else {
             alert(bookingError
               ? `Unable to convert reservation: ${bookingError.message}`
-              : 'This reservation was already changed. The room assignment has been released.');
+              : roomWasLocked
+                ? 'This reservation was already changed. The room assignment has been released.'
+                : 'This reservation was already changed. No room assignment was modified.');
           }
           return;
         }
@@ -3534,113 +3544,6 @@
       }
 
       await Promise.all([fetchBookings(), fetchRooms()]);
-    }
-
-    async function updateGroupStayStatus(newStatus) {
-      const guestName = document.getElementById('group-stay-name').value.trim();
-      const requestedRoomNumbers = [...new Set(
-        document.getElementById('group-stay-rooms').value
-          .split(',')
-          .map(roomNumber => roomNumber.trim())
-          .filter(Boolean)
-      )];
-      if (!guestName || requestedRoomNumbers.length === 0) {
-        alert('Enter the guest or group name and at least one comma-separated room number.');
-        return;
-      }
-
-      const groupBookings = allBookings.filter(booking => {
-        const sameGuest = String(booking.guest_name || '').trim().toLowerCase() ===
-          guestName.toLowerCase();
-        const sameRoom = requestedRoomNumbers.includes(String(booking.room_number || '').trim());
-        const isVisibleBooking = booking.is_reservation !== true || isReservationDueToday(booking);
-        return isGroupBooking(booking) && sameGuest && sameRoom && isVisibleBooking &&
-          !isCancelledOrCheckedOutBooking(booking);
-      });
-
-      if (groupBookings.length !== requestedRoomNumbers.length) {
-        const foundRoomCounts = new Map();
-        groupBookings.forEach(booking => {
-          const roomNumber = String(booking.room_number).trim();
-          foundRoomCounts.set(roomNumber, (foundRoomCounts.get(roomNumber) || 0) + 1);
-        });
-        const unmatchedRooms = requestedRoomNumbers.filter(roomNumber =>
-          foundRoomCounts.get(roomNumber) !== 1
-        );
-        alert(`Could not uniquely match an active booking for ${guestName} in Room${unmatchedRooms.length === 1 ? '' : 's'} ${unmatchedRooms.join(', ')}.`);
-        return;
-      }
-
-      const ineligibleBookings = groupBookings.filter(booking =>
-        newStatus === 'Checked-In'
-          ? booking.stay_status === 'Checked-In'
-          : booking.stay_status !== 'Checked-In'
-      );
-      if (ineligibleBookings.length > 0) {
-        alert(newStatus === 'Checked-In'
-          ? 'One or more selected rooms are already checked in.'
-          : 'Check out is available only when all selected rooms are checked in.');
-        return;
-      }
-
-      const actionLabel = newStatus === 'Checked-In' ? 'check in' : 'check out';
-      if (!confirm(`Are you sure you want to ${actionLabel} ${guestName} in Room${requestedRoomNumbers.length === 1 ? '' : 's'} ${requestedRoomNumbers.join(', ')}?`)) {
-        return;
-      }
-
-      const actionButton = document.getElementById(
-        newStatus === 'Checked-In' ? 'group-check-in' : 'group-check-out'
-      );
-      actionButton.disabled = true;
-      try {
-        const bookingIds = groupBookings.map(booking => booking.id);
-        const bookingUpdate = newStatus === 'Checked-In'
-          ? {
-              stay_status: newStatus,
-              booking_status: 'Active',
-              is_reservation: false,
-              is_read: true
-            }
-          : { stay_status: newStatus };
-        const { error: bookingError } = await _supabase
-          .from('bookings')
-          .update(bookingUpdate)
-          .in('id', bookingIds);
-        if (bookingError) {
-          alert(`Unable to ${actionLabel} this group: ${bookingError.message}`);
-          return;
-        }
-
-        const roomUpdates = await Promise.all(groupBookings.map(async booking => {
-          const roomUpdate = newStatus === 'Checked-Out'
-            ? { status: 'Available', housekeeping_status: 'Dirty', current_booking_id: null }
-            : { status: 'Occupied', current_booking_id: booking.id };
-          const { error } = await _supabase
-            .from('rooms')
-            .update(roomUpdate)
-            .eq('room_number', booking.room_number);
-          return error ? { roomNumber: booking.room_number, message: error.message } : null;
-        }));
-        const roomErrors = roomUpdates.filter(Boolean);
-        const [bookingsRefreshed, roomsRefreshed] = await Promise.all([
-          fetchBookings(),
-          fetchRooms()
-        ]);
-
-        if (roomErrors.length > 0) {
-          alert(`${guestName} was checked ${newStatus === 'Checked-In' ? 'in' : 'out'}, but these room statuses could not be updated: ${roomErrors.map(error => `Room ${error.roomNumber} (${error.message})`).join('; ')}.`);
-        } else if (!bookingsRefreshed || !roomsRefreshed) {
-          alert(`${guestName} was checked ${newStatus === 'Checked-In' ? 'in' : 'out'}, but the admin views could not be fully refreshed. Please reload the page.`);
-        } else {
-          alert(`${guestName} was checked ${newStatus === 'Checked-In' ? 'in' : 'out'} in ${requestedRoomNumbers.length} room${requestedRoomNumbers.length === 1 ? '' : 's'}.`);
-        }
-      } catch (error) {
-        console.error(`Unable to ${actionLabel} the guest group:`, error);
-        alert(`Unable to ${actionLabel} this group: ${error.message || error}`);
-        await Promise.all([fetchBookings(), fetchRooms()]);
-      } finally {
-        actionButton.disabled = false;
-      }
     }
 
     async function reverseCheckOut(bookingId, roomNumber) {
