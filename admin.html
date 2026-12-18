@@ -188,6 +188,14 @@
       white-space: nowrap;
     }
 
+    .booking-origin-badge {
+      display: inline-block;
+      margin-top: 4px;
+      color: var(--color-brand-orange);
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
     .room-reservation-occupancy {
       display: block;
       margin-top: 4px;
@@ -520,6 +528,16 @@
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
         <input type="search" id="booking-search" class="glass-input" placeholder="Search name, phone, room, status, or dates..." aria-label="Search bookings by guest, room, status, or date" style="max-width: 350px;">
       </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; padding-bottom: 24px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
+        <label class="label-sm" for="group-booking-name">Group Check-In / Check-Out
+          <input type="text" id="group-booking-name" class="glass-input" placeholder="Guest or group name">
+        </label>
+        <label class="label-sm" for="group-room-numbers">Room numbers (comma-separated)
+          <input type="text" id="group-room-numbers" class="glass-input" placeholder="111, 112, 113">
+        </label>
+        <button type="button" class="btn-solid" id="group-check-in">Check In Group</button>
+        <button type="button" class="action-btn" id="group-check-out">Check Out Group</button>
+      </div>
 
       <!-- Manual Booking Entry Form for Staff -->
       <div style="padding-bottom: 24px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
@@ -826,7 +844,7 @@
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 20px;">
         <div class="glass-panel" style="padding: 24px;">
-          <div style="font-size: 11px; color: var(--color-ash-gray); text-transform: uppercase; letter-spacing: 1px;">Full Booking Net Paid Revenue</div>
+          <div style="font-size: 11px; color: var(--color-ash-gray); text-transform: uppercase; letter-spacing: 1px;">Room Sales (Paid)</div>
           <div id="kpi-revenue" style="font-size: 28px; font-weight: 700; margin-top: 8px; color: var(--color-white);">₦0</div>
         </div>
         <div class="glass-panel" style="padding: 24px;">
@@ -842,9 +860,13 @@
           <div id="kpi-occupancy" style="font-size: 28px; font-weight: 700; margin-top: 8px; color: var(--color-white);">0%</div>
         </div>
         <div class="glass-panel" style="padding: 24px;">
-          <div style="font-size: 11px; color: var(--color-ash-gray); text-transform: uppercase; letter-spacing: 1px;">Reservations</div>
+          <div style="font-size: 11px; color: var(--color-ash-gray); text-transform: uppercase; letter-spacing: 1px;">Reservation Total</div>
           <div id="kpi-volume" style="font-size: 28px; font-weight: 700; margin-top: 8px; color: var(--color-white);">₦0</div>
           <div id="kpi-period-label" class="label-sm" style="margin-top: 8px;">This week</div>
+        </div>
+        <div class="glass-panel" style="padding: 24px;">
+          <div style="font-size: 11px; color: var(--color-ash-gray); text-transform: uppercase; letter-spacing: 1px;">Reservation Payments (Paid)</div>
+          <div id="kpi-reservation-paid" style="font-size: 28px; font-weight: 700; margin-top: 8px; color: var(--color-white);">₦0</div>
         </div>
       </div>
 
@@ -916,8 +938,12 @@
                 <strong id="accounting-reservation-total">₦0.00</strong>
               </div>
               <div class="accounting-summary-card">
-                <span class="label-sm">Full Booking Payments</span>
+                <span class="label-sm">Room Sales</span>
                 <strong id="accounting-booking-total">₦0.00</strong>
+              </div>
+              <div class="accounting-summary-card">
+                <span class="label-sm">Reservation Total</span>
+                <strong id="accounting-reservation-volume">₦0.00</strong>
               </div>
               <div class="accounting-summary-card">
                 <span class="label-sm">Pending Amount</span>
@@ -936,13 +962,13 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Payment / Booking Date</th>
+                    <th>Report / Check-In Date (WAT)</th>
                     <th>Room Type</th>
                     <th class="accounting-booked-date">Booked Date</th>
                     <th>Guest / Client</th>
                     <th>Status</th>
                     <th>Reservation Payments (₦)</th>
-                    <th>Full Booking Payments (₦)</th>
+                    <th>Room Sales (₦)</th>
                     <th>Discount (₦)</th>
                     <th>Net Yield (₦)</th>
                   </tr>
@@ -1416,7 +1442,9 @@
       }
 
       allBookings = (data || []).filter(booking => !isLegacyInquiry(booking));
-      const activeBookings = allBookings.filter(booking => booking.is_reservation !== true);
+      const activeBookings = allBookings.filter(booking =>
+        booking.is_reservation !== true || isReservationDueToday(booking)
+      );
       unreadCount = activeBookings.filter(booking => booking.is_read === false).length;
       updateNotificationBadge();
       const bookingSearch = document.getElementById('booking-search');
@@ -1599,6 +1627,24 @@
       return booking.is_reservation === true || Boolean(booking.reserved_at);
     }
 
+    function isReservationDueToday(booking) {
+      const todayKey = getLagosDateInfo(new Date()).key;
+      return booking.is_reservation === true &&
+        String(booking.check_in_date || '').slice(0, 10) === todayKey &&
+        String(booking.check_out_date || '').slice(0, 10) > todayKey &&
+        !isCancelledOrCheckedOutBooking(booking);
+    }
+
+    function getBookingDisplayPaymentStatus(booking, referenceDate = getLagosDateInfo(new Date()).key) {
+      if (isReservationPayment(booking)) {
+        const paymentDate = getLagosDateInfo(booking.paid_at || booking.reserved_at);
+        if (!isPaidStatus(booking.payment_status) || !paymentDate || paymentDate.key !== referenceDate) {
+          return 'Reserved';
+        }
+      }
+      return booking.payment_status || 'Pending';
+    }
+
     function getBookingSearchText(booking) {
       const dateValues = [
         booking.created_at,
@@ -1719,30 +1765,41 @@
       if (!dateInput.value) dateInput.value = getLagosDateInfo(new Date()).key;
       const selectedDate = dateInput.value;
       const range = getAccountingRange(period, selectedDate);
-      const reportRows = [
-        ...bookingRows.map(booking => ({
-          createdAt: isReservationPayment(booking)
-            ? booking.reserved_at || booking.paid_at || booking.created_at
-            : isPaidStatus(booking.payment_status) && booking.paid_at
-              ? booking.paid_at
-              : booking.created_at,
-          fallbackDate: booking.check_in_date || booking.booking_date,
-          type: getAccountingRoomType(booking),
-          isReservation: isReservationPayment(booking),
+      const reportRows = bookingRows.map(booking => {
+        const isReservation = isReservationPayment(booking);
+        const paymentDate = getLagosDateInfo(isReservation
+          ? isPaidStatus(booking.payment_status)
+            ? booking.paid_at || booking.reserved_at || booking.booking_date || booking.created_at
+            : booking.reserved_at || booking.booking_date || booking.created_at
+          : isPaidStatus(booking.payment_status)
+            ? booking.paid_at || booking.created_at
+            : booking.created_at || booking.booking_date);
+        const checkInDate = getLagosDateInfo(booking.check_in_date);
+        const paymentDateInRange = Boolean(paymentDate && paymentDate.key >= range.start &&
+          paymentDate.key <= range.end);
+        const checkInDateInRange = Boolean(checkInDate && checkInDate.key >= range.start &&
+          checkInDate.key <= range.end);
+        const carriedReservation = isReservation && checkInDateInRange && !paymentDateInRange;
+        return {
+          date: paymentDateInRange ? paymentDate : carriedReservation ? checkInDate : null,
           bookedDate: getLagosDateInfo(booking.reserved_at) ||
             getLagosDateInfo(booking.paid_at) ||
             getLagosDateInfo(booking.booking_date) ||
             getLagosDateInfo(booking.created_at),
+          type: getAccountingRoomType(booking),
+          isReservation,
+          isPaidInRange: isPaidStatus(booking.payment_status) && paymentDateInRange,
           guest: booking.guest_name || 'N/A',
-          status: booking.payment_status || 'Pending',
+          status: isReservation && !(
+            isPaidStatus(booking.payment_status) && paymentDateInRange
+          )
+            ? 'Reserved'
+            : booking.payment_status || 'Pending',
           discountAmount: getBookingDiscountAmount(booking),
           amount: getAccountingAmount(booking, true)
-        }))
-      ].map(row => ({
-        ...row,
-        date: getLagosDateInfo(row.createdAt) || getLagosDateInfo(row.fallbackDate)
-      }))
-        .filter(row => !range || (row.date && row.date.key >= range.start && row.date.key <= range.end))
+        };
+      })
+        .filter(row => row.date)
         .sort((a, b) => {
           if (!a.date) return b.date ? 1 : 0;
           if (!b.date) return -1;
@@ -1751,16 +1808,21 @@
 
       const sumForStatus = status => reportRows.reduce((total, row) =>
         normalizePaymentStatus(row.status) === normalizePaymentStatus(status)
-          ? total + (row.amount ?? 0)
+          ? total + (row.isPaidInRange ? 0 : row.amount ?? 0)
           : total, 0);
       const sumPaidByCategory = predicate => reportRows.reduce((total, row) =>
-        isPaidStatus(row.status) && predicate(row) ? total + (row.amount ?? 0) : total, 0);
+        row.isPaidInRange && predicate(row) ? total + (row.amount ?? 0) : total, 0);
       const totalDiscount = reportRows.reduce((total, row) => total + row.discountAmount, 0);
-      const overallTotal = reportRows.reduce((total, row) => total + (row.amount ?? 0), 0);
+      const reservationVolume = reportRows.reduce((total, row) =>
+        row.isReservation ? total + (row.amount ?? 0) : total, 0);
+      const overallTotal = reportRows.reduce((total, row) =>
+        row.isPaidInRange ? total + (row.amount ?? 0) : total, 0);
       document.getElementById('accounting-reservation-total').textContent =
         formatAccountingCurrency(sumPaidByCategory(row => row.isReservation));
       document.getElementById('accounting-booking-total').textContent =
         formatAccountingCurrency(sumPaidByCategory(row => !row.isReservation));
+      document.getElementById('accounting-reservation-volume').textContent =
+        formatAccountingCurrency(reservationVolume);
       document.getElementById('accounting-pending-total').textContent =
         formatAccountingCurrency(sumForStatus('Pending'));
       document.getElementById('accounting-discount-total').textContent =
@@ -1796,14 +1858,16 @@
           reportRow.bookedDate?.label || '—',
           reportRow.guest,
           reportRow.status,
-          reportRow.isReservation && isPaidStatus(reportRow.status)
+          reportRow.isReservation && reportRow.isPaidInRange
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
-          !reportRow.isReservation && isPaidStatus(reportRow.status)
+          !reportRow.isReservation && reportRow.isPaidInRange
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
           formatAccountingCurrency(reportRow.discountAmount),
-          reportRow.amount === null ? 'N/A' : formatAccountingCurrency(reportRow.amount)
+          reportRow.amount === null ? 'N/A' : formatAccountingCurrency(
+            reportRow.isPaidInRange ? reportRow.amount : 0
+          )
         ].forEach((value, index) => {
           const cell = document.createElement('td');
           cell.textContent = String(value);
@@ -1948,8 +2012,9 @@
       const undatedBookings = [];
 
       bookings.forEach(booking => {
-        const dateInfo = getLagosDateInfo(booking.created_at) ||
-          getLagosDateInfo(booking.check_in_date);
+        const dateInfo = isReservationDueToday(booking)
+          ? getLagosDateInfo(booking.check_in_date)
+          : getLagosDateInfo(booking.created_at) || getLagosDateInfo(booking.check_in_date);
         if (!dateInfo) {
           undatedBookings.push(booking);
           return;
@@ -2193,9 +2258,12 @@
         const isUnread = booking.is_read === false;
         const roomType = booking.room_type || getBookingRoomType(booking) || 'N/A';
         const stayStatus = booking.stay_status || 'Upcoming';
-        const paymentStatus = booking.payment_status || 'Pending';
-        const isPaid = isPaidStatus(paymentStatus);
-        const paymentDateLabel = isPaid ? formatLagosPaymentDate(booking.paid_at) : null;
+        const actualPaymentStatus = booking.payment_status || 'Pending';
+        const paymentStatus = getBookingDisplayPaymentStatus(booking);
+        const isPaid = isPaidStatus(actualPaymentStatus);
+        const paymentDateLabel = isPaid
+          ? formatLagosPaymentDate(booking.paid_at || booking.reserved_at)
+          : null;
         const isCheckedOut = booking.stay_status === 'Checked-Out';
         const textStyle = isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : '';
 
@@ -2203,6 +2271,7 @@
           <tr class="${isUnread ? 'unread-booking' : ''}" ${dateGroupKey ? `data-booking-date-group="${escapeHTML(dateGroupKey)}"` : ''} style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
             <td data-label="Guest Name">
               <strong style="${textStyle}">${escapeHTML(booking.guest_name || 'N/A')}</strong>
+              ${isReservationPayment(booking) ? '<small class="booking-origin-badge">Reservation origin</small>' : ''}
               ${isUnread ? '<span style="display:inline-block; width:8px; height:8px; background:var(--color-brand-orange); border-radius:50%; margin-left:6px;" title="New booking"></span>' : ''}
             </td>
             <td data-label="Phone / WhatsApp" style="${textStyle}">${escapeHTML(booking.guest_phone || 'N/A')}</td>
@@ -2240,8 +2309,8 @@
             <td data-label="Actions" class="booking-actions-cell">
               <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="booking-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
               <div id="booking-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
-                <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(paymentStatus)}" data-room-type="${escapeHTML(roomType)}">${isPaid ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
-                <button class="action-btn" type="button" data-booking-reserve-id="${escapeHTML(booking.id)}">Pay / Reserve with Actual Date</button>
+                <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(actualPaymentStatus)}" data-room-type="${escapeHTML(roomType)}">${isPaid ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
+                ${!isReservationPayment(booking) ? `<button class="action-btn" type="button" data-booking-reserve-id="${escapeHTML(booking.id)}">Pay / Reserve with Actual Date</button>` : ''}
                 ${!isCheckedOut ? `<button class="action-btn" type="button" data-booking-dates-edit-id="${escapeHTML(booking.id)}">Edit Dates</button><button class="action-btn" type="button" data-booking-dates-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Dates</button><button class="action-btn" type="button" data-booking-dates-cancel style="display: none;">Cancel Date Edit</button><button class="action-btn" type="button" data-booking-discount-edit-id="${escapeHTML(booking.id)}">Edit Discount</button><button class="action-btn" type="button" data-booking-discount-save-id="${escapeHTML(booking.id)}" style="display: none;">Save Discount</button><button class="action-btn" type="button" data-booking-discount-cancel style="display: none;">Cancel Discount Edit</button>` : ''}
                 ${isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-reverse-checkout-id="${escapeHTML(booking.id)}" data-room-number="${escapeHTML(booking.room_number || '')}">Undo Check-Out</button>` : ''}
                 ${stayStatus !== 'Checked-In' && !isCheckedOut ? `<button class="action-btn" type="button" style="border-color: var(--color-success); color: var(--color-success);" data-booking-stay-id="${escapeHTML(booking.id)}" data-stay-status="Checked-In">Check-In</button>` : ''}
@@ -2387,6 +2456,13 @@
       const readButton = event.target.closest('button[data-booking-read-id]');
       if (readButton) markAsRead(readButton.dataset.bookingReadId);
     });
+
+    document.getElementById('group-check-in').addEventListener('click', () =>
+      updateGroupStayStatus('Checked-In')
+    );
+    document.getElementById('group-check-out').addEventListener('click', () =>
+      updateGroupStayStatus('Checked-Out')
+    );
 
     document.getElementById('reservations-table-body').addEventListener('click', event => {
       const groupToggle = event.target.closest('button[data-reservation-group-toggle]');
@@ -2900,7 +2976,10 @@
 
       const { data, error } = await query;
       return {
-        conflicts: (data || []).filter(booking => !isCancelledOrCheckedOutBooking(booking)),
+        conflicts: (data || []).filter(booking =>
+          (excludeBookingId === null || String(booking.id) !== String(excludeBookingId)) &&
+          !isCancelledOrCheckedOutBooking(booking)
+        ),
         error
       };
     }
@@ -2950,7 +3029,7 @@
       try {
         const { data: room, error: roomError } = await _supabase
           .from('rooms')
-          .select('room_number, room_type, status')
+          .select('room_number, room_type, status, current_booking_id')
           .eq('room_number', roomNumber)
           .maybeSingle();
         if (roomError) {
@@ -2961,7 +3040,9 @@
           alert(`Room ${roomNumber} does not exist.`);
           return;
         }
-        if (room.status !== 'Available') {
+        const alreadyAssignedToReservation =
+          String(room.current_booking_id || '') === String(id);
+        if (room.status !== 'Available' && !alreadyAssignedToReservation) {
           alert(`Room ${roomNumber} is currently ${room.status || 'not marked Available'}.`);
           return;
         }
@@ -2987,11 +3068,14 @@
           return;
         }
 
-        const { data: lockedRoom, error: roomLockError } = await _supabase
+        let roomLockQuery = _supabase
           .from('rooms')
           .update({ status: 'Occupied', current_booking_id: id })
-          .eq('room_number', roomNumber)
-          .eq('status', 'Available')
+          .eq('room_number', roomNumber);
+        roomLockQuery = alreadyAssignedToReservation
+          ? roomLockQuery.eq('current_booking_id', id)
+          : roomLockQuery.eq('status', 'Available');
+        const { data: lockedRoom, error: roomLockError } = await roomLockQuery
           .select('room_number')
           .maybeSingle();
         if (roomLockError) {
@@ -3091,6 +3175,105 @@
       }
 
       await Promise.all([fetchBookings(), fetchRooms()]);
+    }
+
+    async function updateGroupStayStatus(newStatus) {
+      const guestName = document.getElementById('group-booking-name').value.trim();
+      const requestedRoomNumbers = [...new Set(
+        document.getElementById('group-room-numbers').value
+          .split(',')
+          .map(roomNumber => roomNumber.trim())
+          .filter(Boolean)
+      )];
+      if (!guestName || requestedRoomNumbers.length === 0) {
+        alert('Enter the guest or group name and at least one comma-separated room number.');
+        return;
+      }
+
+      const groupBookings = allBookings.filter(booking => {
+        const sameGuest = String(booking.guest_name || '').trim().toLowerCase() ===
+          guestName.toLowerCase();
+        const sameRoom = requestedRoomNumbers.includes(String(booking.room_number || '').trim());
+        const isVisibleBooking = booking.is_reservation !== true || isReservationDueToday(booking);
+        return sameGuest && sameRoom && isVisibleBooking &&
+          !isCancelledOrCheckedOutBooking(booking);
+      });
+
+      if (groupBookings.length !== requestedRoomNumbers.length) {
+        const foundRoomCounts = new Map();
+        groupBookings.forEach(booking => {
+          const roomNumber = String(booking.room_number).trim();
+          foundRoomCounts.set(roomNumber, (foundRoomCounts.get(roomNumber) || 0) + 1);
+        });
+        const unmatchedRooms = requestedRoomNumbers.filter(roomNumber =>
+          foundRoomCounts.get(roomNumber) !== 1
+        );
+        alert(`Could not uniquely match an active booking for ${guestName} in Room${unmatchedRooms.length === 1 ? '' : 's'} ${unmatchedRooms.join(', ')}.`);
+        return;
+      }
+
+      const ineligibleBookings = groupBookings.filter(booking =>
+        newStatus === 'Checked-In'
+          ? booking.stay_status === 'Checked-In'
+          : booking.stay_status !== 'Checked-In'
+      );
+      if (ineligibleBookings.length > 0) {
+        alert(newStatus === 'Checked-In'
+          ? 'One or more selected rooms are already checked in.'
+          : 'Check out is available only when all selected rooms are checked in.');
+        return;
+      }
+
+      const actionLabel = newStatus === 'Checked-In' ? 'check in' : 'check out';
+      if (!confirm(`Are you sure you want to ${actionLabel} ${guestName} in Room${requestedRoomNumbers.length === 1 ? '' : 's'} ${requestedRoomNumbers.join(', ')}?`)) {
+        return;
+      }
+
+      const actionButton = document.getElementById(
+        newStatus === 'Checked-In' ? 'group-check-in' : 'group-check-out'
+      );
+      actionButton.disabled = true;
+      try {
+        const bookingIds = groupBookings.map(booking => booking.id);
+        const { error: bookingError } = await _supabase
+          .from('bookings')
+          .update({ stay_status: newStatus })
+          .in('id', bookingIds);
+        if (bookingError) {
+          alert(`Unable to ${actionLabel} this group: ${bookingError.message}`);
+          return;
+        }
+
+        const roomUpdates = await Promise.all(groupBookings.map(async booking => {
+          const roomUpdate = newStatus === 'Checked-Out'
+            ? { status: 'Available', housekeeping_status: 'Dirty', current_booking_id: null }
+            : { status: 'Occupied', current_booking_id: booking.id };
+          const { error } = await _supabase
+            .from('rooms')
+            .update(roomUpdate)
+            .eq('room_number', booking.room_number);
+          return error ? { roomNumber: booking.room_number, message: error.message } : null;
+        }));
+        const roomErrors = roomUpdates.filter(Boolean);
+        const [bookingsRefreshed, roomsRefreshed] = await Promise.all([
+          fetchBookings(),
+          fetchRooms()
+        ]);
+
+        if (roomErrors.length > 0) {
+          alert(`${guestName} was checked ${newStatus === 'Checked-In' ? 'in' : 'out'}, but these room statuses could not be updated: ${roomErrors.map(error => `Room ${error.roomNumber} (${error.message})`).join('; ')}.`);
+        } else if (!bookingsRefreshed || !roomsRefreshed) {
+          alert(`${guestName} was checked ${newStatus === 'Checked-In' ? 'in' : 'out'}, but the admin views could not be fully refreshed. Please reload the page.`);
+        } else {
+          alert(`${guestName} was checked ${newStatus === 'Checked-In' ? 'in' : 'out'} in ${requestedRoomNumbers.length} room${requestedRoomNumbers.length === 1 ? '' : 's'}.`);
+        }
+      } catch (error) {
+        console.error(`Unable to ${actionLabel} the guest group:`, error);
+        alert(`Unable to ${actionLabel} this group: ${error.message || error}`);
+        await Promise.all([fetchBookings(), fetchRooms()]);
+      } finally {
+        actionButton.disabled = false;
+      }
     }
 
     async function reverseCheckOut(bookingId, roomNumber) {
@@ -3769,6 +3952,7 @@
       if (currentDateKey === housekeepingDateKey) return;
       housekeepingDateKey = currentDateKey;
       renderRoomsForCurrentSearch();
+      if (dashboardView.style.display === 'grid') fetchBookings();
     }, 60 * 1000);
 
     document.getElementById('rooms-table-body').addEventListener('click', event => {
@@ -3833,32 +4017,32 @@
     document.getElementById('print-event-accounting-report').addEventListener('click', prepareAndPrintEventAccountingReport);
 
     function getAnalyticsRange(period, referenceDate = new Date()) {
-      const start = new Date(referenceDate);
-      start.setHours(0, 0, 0, 0);
+      const todayKey = getLagosDateInfo(referenceDate).key;
+      const [year, month, day] = todayKey.split('-').map(Number);
+      const start = new Date(Date.UTC(year, month - 1, day));
       const end = new Date(start);
-      end.setDate(end.getDate() + 1);
+      end.setUTCDate(end.getUTCDate() + 1);
 
       if (period === 'week') {
-        start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+        start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
         end.setTime(start.getTime());
-        end.setDate(end.getDate() + 7);
+        end.setUTCDate(end.getUTCDate() + 7);
       } else if (period === 'month') {
-        start.setDate(1);
+        start.setUTCDate(1);
         end.setTime(start.getTime());
-        end.setMonth(end.getMonth() + 1);
+        end.setUTCMonth(end.getUTCMonth() + 1);
       } else if (period === 'ytd') {
-        start.setMonth(0, 1);
-        end.setTime(referenceDate.getTime());
-        end.setHours(0, 0, 0, 0);
-        end.setDate(end.getDate() + 1);
+        start.setUTCMonth(0, 1);
+        end.setTime(new Date(`${todayKey}T00:00:00Z`).getTime());
+        end.setUTCDate(end.getUTCDate() + 1);
       }
 
       return { start, end };
     }
 
     function parseBookingDate(value) {
-      if (!value) return null;
-      const date = new Date(`${value}T00:00:00`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return null;
+      const date = new Date(`${value}T00:00:00Z`);
       return Number.isNaN(date.getTime()) ? null : date;
     }
 
@@ -3871,18 +4055,26 @@
 
     function renderAnalytics() {
       const { start, end } = getAnalyticsRange(analyticsPeriod);
+      const startKey = start.toISOString().slice(0, 10);
+      const endKey = end.toISOString().slice(0, 10);
       const periodBookings = allBookings.filter(booking => {
-        const checkIn = parseBookingDate(booking.check_in_date);
-        if (checkIn) return checkIn >= start && checkIn < end;
-        const createdAt = booking.created_at ? new Date(booking.created_at) : null;
-        return createdAt && !Number.isNaN(createdAt.getTime()) && createdAt >= start && createdAt < end;
+        const bookingDate = getLagosDateInfo(booking.check_in_date) ||
+          getLagosDateInfo(booking.created_at);
+        return bookingDate && bookingDate.key >= startKey && bookingDate.key < endKey;
+      });
+      const paidPeriodBookings = allBookings.filter(booking => {
+        if (!isPaidStatus(booking.payment_status)) return false;
+        const paymentDate = getLagosDateInfo(isReservationPayment(booking)
+          ? booking.reserved_at || booking.paid_at || booking.created_at
+          : booking.paid_at || booking.created_at);
+        return paymentDate && paymentDate.key >= startKey && paymentDate.key < endKey;
       });
       const periodEvents = allEvents.filter(event => {
         const eventDate = parseBookingDate(event.event_date);
         return eventDate && eventDate >= start && eventDate < end;
       });
 
-      const reservationPaidRevenue = periodBookings.reduce((total, booking) => {
+      const reservationPaidRevenue = paidPeriodBookings.reduce((total, booking) => {
         if (!isPaidStatus(booking.payment_status) || !isReservationPayment(booking)) return total;
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
@@ -3890,7 +4082,7 @@
         if (!isReservationPayment(booking)) return total;
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
-      const paidRevenue = periodBookings.reduce((total, booking) => {
+      const paidRevenue = paidPeriodBookings.reduce((total, booking) => {
         if (!isPaidStatus(booking.payment_status) || isReservationPayment(booking)) return total;
         return total + (getBookingTotalYield(booking) || 0);
       }, 0);
@@ -3930,6 +4122,8 @@
         minimumFractionDigits: 2
       });
       document.getElementById('kpi-revenue').textContent = currencyFormatter.format(paidRevenue);
+      document.getElementById('kpi-reservation-paid').textContent =
+        currencyFormatter.format(reservationPaidRevenue);
       document.getElementById('kpi-discount').textContent = currencyFormatter.format(totalDiscount);
       document.getElementById('kpi-pending').textContent = currencyFormatter.format(pendingAmount + pendingEventAmount);
       document.getElementById('kpi-occupancy').textContent = `${occupancy}%`;
@@ -3967,25 +4161,29 @@
       } else if (analyticsPeriod === 'week') {
         for (let day = 0; day < 7; day++) {
           const bucketStart = new Date(start);
-          bucketStart.setDate(bucketStart.getDate() + day);
+          bucketStart.setUTCDate(bucketStart.getUTCDate() + day);
           const bucketEnd = new Date(bucketStart);
-          bucketEnd.setDate(bucketEnd.getDate() + 1);
-          buckets.push({ label: bucketStart.toLocaleDateString(undefined, { weekday: 'short' }), start: bucketStart, end: bucketEnd });
+          bucketEnd.setUTCDate(bucketEnd.getUTCDate() + 1);
+          buckets.push({ label: new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Africa/Lagos', weekday: 'short'
+          }).format(bucketStart), start: bucketStart, end: bucketEnd });
         }
       } else if (analyticsPeriod === 'month') {
         for (let week = 0; week < 5; week++) {
           const bucketStart = new Date(start);
-          bucketStart.setDate(1 + week * 7);
+          bucketStart.setUTCDate(1 + week * 7);
           if (bucketStart >= end) break;
           const bucketEnd = new Date(bucketStart);
-          bucketEnd.setDate(bucketEnd.getDate() + 7);
+          bucketEnd.setUTCDate(bucketEnd.getUTCDate() + 7);
           buckets.push({ label: `Week ${week + 1}`, start: bucketStart, end: bucketEnd < end ? bucketEnd : end });
         }
       } else {
         for (let month = 0; month < 12; month++) {
-          const bucketStart = new Date(start.getFullYear(), month, 1);
-          const bucketEnd = new Date(start.getFullYear(), month + 1, 1);
-          buckets.push({ label: bucketStart.toLocaleDateString(undefined, { month: 'short' }), start: bucketStart, end: bucketEnd });
+          const bucketStart = new Date(Date.UTC(start.getUTCFullYear(), month, 1));
+          const bucketEnd = new Date(Date.UTC(start.getUTCFullYear(), month + 1, 1));
+          buckets.push({ label: new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Africa/Lagos', month: 'short'
+          }).format(bucketStart), start: bucketStart, end: bucketEnd });
         }
       }
 
