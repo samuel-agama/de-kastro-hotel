@@ -1086,7 +1086,8 @@
                 <thead>
                   <tr>
                     <th class="accounting-booked-date">BOOKED DATE</th>
-                    <th>REPORT / CHECK-IN DATE (WAT)</th>
+                    <th>Payment / Report Date (WAT)</th>
+                    <th>Check-In Date (WAT)</th>
                     <th>Room Type</th>
                     <th>Guest / Client</th>
                     <th>Status</th>
@@ -1941,9 +1942,9 @@
       if (!dateInput.value) dateInput.value = getLagosDateInfo(new Date()).key;
       const selectedDate = dateInput.value;
       const range = getAccountingRange(period, selectedDate);
-      const reportRows = bookingRows.map(booking => {
-        const isReservation = isReservationPayment(booking);
-        const paymentDate = getLagosDateInfo(isReservation
+      const accountingRows = bookingRows.map(booking => {
+        const isReservationPaymentOrigin = isReservationPayment(booking);
+        const paymentDate = getLagosDateInfo(isReservationPaymentOrigin
           ? isPaidStatus(booking.payment_status)
             ? booking.paid_at || booking.reserved_at || booking.booking_date || booking.created_at
             : booking.reserved_at || booking.booking_date || booking.created_at
@@ -1951,34 +1952,58 @@
             ? booking.paid_at || booking.created_at
             : booking.created_at || booking.booking_date);
         const checkInDate = getLagosDateInfo(booking.check_in_date);
+        const actualCheckInDate = getLagosDateInfo(booking.checked_in_at);
         const paymentDateInRange = Boolean(paymentDate && paymentDate.key >= range.start &&
           paymentDate.key <= range.end);
         const checkInDateInRange = Boolean(checkInDate && checkInDate.key >= range.start &&
           checkInDate.key <= range.end);
-        const carriedReservation = isReservation && checkInDateInRange && !paymentDateInRange;
-        const isPreviousReservationPayment = carriedReservation &&
+        const actualCheckInDateInRange = Boolean(actualCheckInDate &&
+          actualCheckInDate.key >= range.start && actualCheckInDate.key <= range.end);
+        const checkedInStatus = ['checked-in', 'checked-out'].includes(
+          normalizePaymentStatus(booking.stay_status)
+        );
+        const checkedInByReportDate = actualCheckInDate
+          ? actualCheckInDate.key <= range.end
+          : checkedInStatus;
+        const isReservation = isReservationPaymentOrigin &&
+          booking.is_reservation === true && !checkedInByReportDate;
+        const isNewReservationPayment = isReservationPaymentOrigin &&
+          isPaidStatus(booking.payment_status) && paymentDateInRange;
+        const isPreviousReservationPayment = isReservation &&
           isPaidStatus(booking.payment_status) && paymentDate && paymentDate.key < range.start;
+        const carriedReservation = isReservation && checkInDateInRange &&
+          !paymentDateInRange && !isPreviousReservationPayment;
+        const isCheckInReportDate = actualCheckInDateInRange &&
+          !paymentDateInRange && !isPreviousReservationPayment && !carriedReservation;
         return {
-          date: paymentDateInRange ? paymentDate : carriedReservation ? checkInDate : null,
+          date: paymentDateInRange || isPreviousReservationPayment
+            ? paymentDate
+            : carriedReservation ? checkInDate
+              : actualCheckInDateInRange ? actualCheckInDate : null,
           isScheduledCheckIn: carriedReservation,
+          isCheckInReportDate,
+          actualCheckInDate: actualCheckInDate && actualCheckInDate.key <= range.end
+            ? actualCheckInDate
+            : null,
           bookedDate: getLagosDateInfo(booking.reserved_at) ||
             getLagosDateInfo(booking.booking_date) ||
             getLagosDateInfo(booking.created_at) ||
             getLagosDateInfo(booking.paid_at),
           type: getAccountingRoomType(booking),
           isReservation,
+          isReservationPaymentOrigin,
+          isNewReservationPayment,
           isPaidInRange: isPaidStatus(booking.payment_status) && paymentDateInRange,
           isPreviousReservationPayment,
+          isInOriginalDiscountScope: paymentDateInRange ||
+            (isReservationPaymentOrigin && checkInDateInRange && !paymentDateInRange),
           guest: booking.guest_name || 'N/A',
-          status: isReservation && !(
-            isPaidStatus(booking.payment_status) && paymentDateInRange
-          )
-            ? 'Reserved'
-            : booking.payment_status || 'Pending',
+          status: isReservation ? 'Reserved' : booking.payment_status || 'Pending',
           discountAmount: getBookingDiscountAmount(booking),
           amount: getAccountingAmount(booking, true)
         };
-      })
+      });
+      const reportRows = accountingRows
         .filter(row => row.date)
         .sort((a, b) => {
           if (!a.date) return b.date ? 1 : 0;
@@ -1986,21 +2011,27 @@
           return b.date.key.localeCompare(a.date.key);
         });
 
-      const sumForStatus = status => reportRows.reduce((total, row) =>
-        normalizePaymentStatus(row.status) === normalizePaymentStatus(status)
+      const sumForStatus = status => accountingRows.reduce((total, row) =>
+        row.isInOriginalDiscountScope &&
+          normalizePaymentStatus(row.status) === normalizePaymentStatus(status)
           ? total + (row.isPaidInRange ? 0 : row.amount ?? 0)
           : total, 0);
       const sumPaidByCategory = predicate => reportRows.reduce((total, row) =>
         row.isPaidInRange && predicate(row) ? total + (row.amount ?? 0) : total, 0);
-      const totalDiscount = reportRows.reduce((total, row) => total + row.discountAmount, 0);
+      const newReservationPayments = reportRows.reduce((total, row) =>
+        row.isNewReservationPayment ? total + (row.amount ?? 0) : total, 0);
+      const totalDiscount = accountingRows.reduce((total, row) =>
+        row.isInOriginalDiscountScope
+          ? total + row.discountAmount
+          : total, 0);
       const previousReservationPayments = reportRows.reduce((total, row) =>
         row.isPreviousReservationPayment ? total + (row.amount ?? 0) : total, 0);
       const overallTotal = reportRows.reduce((total, row) =>
         row.isPaidInRange ? total + (row.amount ?? 0) : total, 0);
       document.getElementById('accounting-reservation-total').textContent =
-        formatAccountingCurrency(sumPaidByCategory(row => row.isReservation));
+        formatAccountingCurrency(newReservationPayments);
       document.getElementById('accounting-booking-total').textContent =
-        formatAccountingCurrency(sumPaidByCategory(row => !row.isReservation));
+        formatAccountingCurrency(sumPaidByCategory(row => !row.isReservationPaymentOrigin));
       document.getElementById('accounting-reservation-volume').textContent =
         formatAccountingCurrency(previousReservationPayments);
       document.getElementById('accounting-pending-total').textContent =
@@ -2023,7 +2054,7 @@
       if (reportRows.length === 0) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 9;
+        cell.colSpan = 10;
         cell.textContent = 'No accounting records found for this period.';
         row.appendChild(cell);
         tbody.appendChild(row);
@@ -2036,15 +2067,16 @@
           reportRow.bookedDate?.label || '—',
           reportRow.isScheduledCheckIn
             ? `Scheduled check-in: ${reportRow.date?.label || 'Date unavailable'}`
-            : reportRow.date?.label || 'Date unavailable',
+            : reportRow.isCheckInReportDate ? '—' : reportRow.date?.label || 'Date unavailable',
+          reportRow.actualCheckInDate?.label || '—',
           reportRow.type,
           reportRow.guest,
           reportRow.status,
-          reportRow.isReservation &&
-            (reportRow.isPaidInRange || reportRow.isPreviousReservationPayment)
+          reportRow.isReservationPaymentOrigin && reportRow.isReservation &&
+            (reportRow.isNewReservationPayment || reportRow.isPreviousReservationPayment)
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
-          !reportRow.isReservation && reportRow.isPaidInRange
+          !reportRow.isReservationPaymentOrigin && reportRow.isPaidInRange
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
           formatAccountingCurrency(reportRow.discountAmount),
@@ -2055,7 +2087,7 @@
           const cell = document.createElement('td');
           cell.textContent = String(value);
           if (index === 0) cell.className = 'accounting-booked-date';
-          if (index >= 5) cell.style.textAlign = 'right';
+          if (index >= 6) cell.style.textAlign = 'right';
           row.appendChild(cell);
         });
         tbody.appendChild(row);
@@ -3465,6 +3497,9 @@
             is_reservation: false,
             room_number: roomNumber,
             stay_status: futureReservationOnOccupiedRoom ? 'Upcoming' : 'Checked-In',
+            ...(!futureReservationOnOccupiedRoom
+              ? { checked_in_at: new Date().toISOString() }
+              : {}),
             booking_status: 'Active',
             is_read: true
           })
@@ -3515,9 +3550,13 @@
     async function updateStayStatus(id, newStatus) {
       const booking = allBookings.find(item => String(item.id) === String(id));
       const roomNumber = String(booking?.room_number || '').trim();
+      const bookingUpdate = { stay_status: newStatus };
+      if (newStatus === 'Checked-In' && !booking?.checked_in_at) {
+        bookingUpdate.checked_in_at = new Date().toISOString();
+      }
       const { error: bookingError } = await _supabase
         .from('bookings')
-        .update({ stay_status: newStatus })
+        .update(bookingUpdate)
         .eq('id', id);
 
       if (bookingError) {
@@ -3561,7 +3600,12 @@
       try {
         const { error: bookingError } = await _supabase
           .from('bookings')
-          .update({ stay_status: 'Checked-In' })
+          .update({
+            stay_status: 'Checked-In',
+            ...(!allBookings.find(booking => String(booking.id) === String(bookingId))?.checked_in_at
+              ? { checked_in_at: new Date().toISOString() }
+              : {})
+          })
           .eq('id', bookingId);
 
         if (bookingError) {
