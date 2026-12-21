@@ -1085,16 +1085,16 @@
               <table>
                 <thead>
                   <tr>
-                    <th class="accounting-booked-date">BOOKED DATE</th>
-                    <th>Payment / Report Date (WAT)</th>
-                    <th>Check-In Date (WAT)</th>
+                    <th class="accounting-booked-date">Booked Date</th>
                     <th>Room Type</th>
-                    <th>Guest / Client</th>
+                    <th>Check-In Date</th>
+                    <th>Guest Name</th>
                     <th>Status</th>
-                    <th>Reservation Payments (₦)</th>
-                    <th>Room Sales (₦)</th>
-                    <th>Discount (₦)</th>
-                    <th>Net Yield (₦)</th>
+                    <th>Previous Reservation</th>
+                    <th>New Reservation</th>
+                    <th>Room Sales</th>
+                    <th>Discount</th>
+                    <th>Net Yield</th>
                   </tr>
                 </thead>
                 <tbody id="accounting-report-body"></tbody>
@@ -2063,15 +2063,16 @@
         const row = document.createElement('tr');
         [
           reportRow.bookedDate?.label || '—',
-          reportRow.isScheduledCheckIn
-            ? `Scheduled check-in: ${reportRow.date?.label || 'Date unavailable'}`
-            : reportRow.isCheckInReportDate ? '—' : reportRow.date?.label || 'Date unavailable',
-          reportRow.reportCheckInDate?.label || '—',
           reportRow.type,
+          reportRow.reportCheckInDate?.label || '—',
           reportRow.guest,
           reportRow.status,
-          reportRow.isReservationPaymentOrigin && reportRow.isReservation &&
-            (reportRow.isNewReservationPayment || reportRow.isPreviousReservationPayment)
+          reportRow.isReservationPaymentOrigin &&
+            reportRow.isPreviousReservationPayment
+            ? formatAccountingCurrency(reportRow.amount ?? 0)
+            : '—',
+          reportRow.isReservationPaymentOrigin &&
+            reportRow.isNewReservationPayment
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
           !reportRow.isReservationPaymentOrigin && reportRow.isPaidInRange
@@ -2085,7 +2086,7 @@
           const cell = document.createElement('td');
           cell.textContent = String(value);
           if (index === 0) cell.className = 'accounting-booked-date';
-          if (index >= 6) cell.style.textAlign = 'right';
+          if (index >= 5) cell.style.textAlign = 'right';
           row.appendChild(cell);
         });
         tbody.appendChild(row);
