@@ -1057,7 +1057,7 @@
             </div>
             <div class="accounting-summary-grid" aria-live="polite">
               <div class="accounting-summary-card">
-                <span class="label-sm">Reservation Payments</span>
+                <span class="label-sm">New Reservation Payments</span>
                 <strong id="accounting-reservation-total">₦0.00</strong>
               </div>
               <div class="accounting-summary-card">
@@ -1065,7 +1065,7 @@
                 <strong id="accounting-booking-total">₦0.00</strong>
               </div>
               <div class="accounting-summary-card">
-                <span class="label-sm">Reservation Total</span>
+                <span class="label-sm">Previous Reservation Payments</span>
                 <strong id="accounting-reservation-volume">₦0.00</strong>
               </div>
               <div class="accounting-summary-card">
@@ -1085,9 +1085,9 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Report / Check-In Date (WAT)</th>
+                    <th class="accounting-booked-date">BOOKED DATE</th>
+                    <th>REPORT / CHECK-IN DATE (WAT)</th>
                     <th>Room Type</th>
-                    <th class="accounting-booked-date">Booked Date</th>
                     <th>Guest / Client</th>
                     <th>Status</th>
                     <th>Reservation Payments (₦)</th>
@@ -1956,15 +1956,19 @@
         const checkInDateInRange = Boolean(checkInDate && checkInDate.key >= range.start &&
           checkInDate.key <= range.end);
         const carriedReservation = isReservation && checkInDateInRange && !paymentDateInRange;
+        const isPreviousReservationPayment = carriedReservation &&
+          isPaidStatus(booking.payment_status) && paymentDate && paymentDate.key < range.start;
         return {
           date: paymentDateInRange ? paymentDate : carriedReservation ? checkInDate : null,
+          isScheduledCheckIn: carriedReservation,
           bookedDate: getLagosDateInfo(booking.reserved_at) ||
-            getLagosDateInfo(booking.paid_at) ||
             getLagosDateInfo(booking.booking_date) ||
-            getLagosDateInfo(booking.created_at),
+            getLagosDateInfo(booking.created_at) ||
+            getLagosDateInfo(booking.paid_at),
           type: getAccountingRoomType(booking),
           isReservation,
           isPaidInRange: isPaidStatus(booking.payment_status) && paymentDateInRange,
+          isPreviousReservationPayment,
           guest: booking.guest_name || 'N/A',
           status: isReservation && !(
             isPaidStatus(booking.payment_status) && paymentDateInRange
@@ -1989,8 +1993,8 @@
       const sumPaidByCategory = predicate => reportRows.reduce((total, row) =>
         row.isPaidInRange && predicate(row) ? total + (row.amount ?? 0) : total, 0);
       const totalDiscount = reportRows.reduce((total, row) => total + row.discountAmount, 0);
-      const reservationVolume = reportRows.reduce((total, row) =>
-        row.isReservation ? total + (row.amount ?? 0) : total, 0);
+      const previousReservationPayments = reportRows.reduce((total, row) =>
+        row.isPreviousReservationPayment ? total + (row.amount ?? 0) : total, 0);
       const overallTotal = reportRows.reduce((total, row) =>
         row.isPaidInRange ? total + (row.amount ?? 0) : total, 0);
       document.getElementById('accounting-reservation-total').textContent =
@@ -1998,7 +2002,7 @@
       document.getElementById('accounting-booking-total').textContent =
         formatAccountingCurrency(sumPaidByCategory(row => !row.isReservation));
       document.getElementById('accounting-reservation-volume').textContent =
-        formatAccountingCurrency(reservationVolume);
+        formatAccountingCurrency(previousReservationPayments);
       document.getElementById('accounting-pending-total').textContent =
         formatAccountingCurrency(sumForStatus('Pending'));
       document.getElementById('accounting-discount-total').textContent =
@@ -2029,12 +2033,15 @@
       reportRows.forEach(reportRow => {
         const row = document.createElement('tr');
         [
-          reportRow.date?.label || 'Date unavailable',
-          reportRow.type,
           reportRow.bookedDate?.label || '—',
+          reportRow.isScheduledCheckIn
+            ? `Scheduled check-in: ${reportRow.date?.label || 'Date unavailable'}`
+            : reportRow.date?.label || 'Date unavailable',
+          reportRow.type,
           reportRow.guest,
           reportRow.status,
-          reportRow.isReservation && reportRow.isPaidInRange
+          reportRow.isReservation &&
+            (reportRow.isPaidInRange || reportRow.isPreviousReservationPayment)
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
           !reportRow.isReservation && reportRow.isPaidInRange
@@ -2047,7 +2054,7 @@
         ].forEach((value, index) => {
           const cell = document.createElement('td');
           cell.textContent = String(value);
-          if (index === 2) cell.className = 'accounting-booked-date';
+          if (index === 0) cell.className = 'accounting-booked-date';
           if (index >= 5) cell.style.textAlign = 'right';
           row.appendChild(cell);
         });
