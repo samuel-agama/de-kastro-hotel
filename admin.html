@@ -196,6 +196,15 @@
       font-weight: 600;
     }
 
+    .group-booking-badge {
+      padding: 0;
+      border: 0;
+      background: none;
+      font-family: inherit;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
     .booking-note {
       display: block;
       margin-top: 4px;
@@ -550,18 +559,25 @@
 
 <!-- Bookings Panel -->
     <div id="panel-bookings" class="glass-panel table-container" style="padding: 24px;">
-      <div class="admin-subtabs" role="tablist" aria-label="Booking type">
-        <button type="button" class="action-btn admin-subtab is-active" data-booking-subtab="individual" role="tab" aria-selected="true">Individual / General Bookings</button>
-        <button type="button" class="action-btn admin-subtab" data-booking-subtab="group" role="tab" aria-selected="false">Group Bookings</button>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px;">
+        <div class="admin-subtabs" role="tablist" aria-label="Active booking type" style="margin: 0; padding: 0; border: 0;">
+          <button type="button" class="action-btn admin-subtab is-active" data-booking-subtab="all" role="tab" aria-selected="true">All (Active Rooms)</button>
+          <button type="button" class="action-btn admin-subtab" data-booking-subtab="individual" role="tab" aria-selected="false">Individual / General</button>
+          <button type="button" class="action-btn admin-subtab" data-booking-subtab="group" role="tab" aria-selected="false">Group Bookings</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-solid" id="toggle-manual-booking-form" aria-expanded="false" aria-controls="manual-booking-form-panel" style="font-size: 13px;">Add Walk-in Booking</button>
+          <button type="button" class="btn-solid" id="toggle-group-booking-form" aria-expanded="false" aria-controls="group-booking-form-panel" style="font-size: 13px;">Add Group Booking</button>
+        </div>
       </div>
-      <section id="booking-individual-panel" class="admin-subtab-panel" data-booking-panel="individual" role="tabpanel">
       <div style="padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
         <input type="search" id="booking-search" class="glass-input" placeholder="Search name, phone, room, status, or dates..." aria-label="Search bookings by guest, room, status, or date" style="max-width: 350px;">
+        <input type="search" id="group-booking-search" class="glass-input" placeholder="Search group name, phone, rooms, status, or dates..." aria-label="Search group bookings" style="max-width: 350px;">
       </div>
 
       <!-- Manual Booking Entry Form for Staff -->
-      <div style="padding-bottom: 24px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
-        <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Add Walk-in / Manual Booking</h3>
+      <div id="manual-booking-form-panel" hidden style="padding-bottom: 24px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
+        <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Add Walk-in Booking</h3>
         <form id="manual-booking-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; align-items: end;">
   <input type="text" id="manual-name" class="glass-input" placeholder="Guest Name" required>
   <input type="tel" id="manual-phone" class="glass-input" placeholder="Phone Number" required>
@@ -580,6 +596,27 @@
   </select>
   <button type="submit" class="btn-solid" style="font-size: 13px;">Save Booking</button>
 </form>
+      </div>
+
+      <div id="group-booking-form-panel" hidden style="padding-bottom: 24px; border-bottom: 1px solid var(--color-border); margin-bottom: 24px;">
+        <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Add Group Booking</h3>
+        <form id="group-booking-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; align-items: end; margin-bottom: 24px;">
+          <input type="text" id="group-booking-name" class="glass-input" placeholder="Guest / Group Name" required>
+          <input type="tel" id="group-booking-phone" class="glass-input" placeholder="Contact Phone" required>
+          <input type="date" id="group-booking-checkin" class="glass-input" aria-label="Group check-in date" required>
+          <input type="date" id="group-booking-checkout" class="glass-input" aria-label="Group check-out date" required>
+          <input type="text" id="group-booking-rooms" class="glass-input" placeholder="Room numbers: 111, 112" required>
+          <input type="number" id="group-booking-rate" class="glass-input" placeholder="Rate per room / night (₦)" min="0.01" step="0.01" required>
+          <input type="number" id="group-booking-discount" class="glass-input" placeholder="Discount per room (₦)" min="0" step="0.01" value="0">
+          <select id="group-booking-room-type" class="glass-input" required>
+            <option value="" disabled selected>Room Type</option>
+            <option value="Economy">Economy</option><option value="Standard">Standard</option>
+            <option value="Deluxe">Deluxe</option><option value="Executive">Executive</option>
+            <option value="Double Bed Deluxe">Double Bed Deluxe</option>
+          </select>
+          <textarea id="group-booking-notes" class="glass-input" placeholder="Timing / date notes"></textarea>
+          <button type="submit" class="btn-solid">Save Group Booking</button>
+        </form>
       </div>
 
       <table>
@@ -602,36 +639,6 @@
           <!-- JavaScript will inject booking rows here -->
         </tbody>
       </table>
-      </section>
-      <section id="booking-group-panel" class="admin-subtab-panel" data-booking-panel="group" role="tabpanel" hidden>
-        <div style="margin-bottom: 20px;">
-          <input type="search" id="group-booking-search" class="glass-input" placeholder="Search group name, phone, rooms, status, or dates..." aria-label="Search group bookings" style="max-width: 350px;">
-        </div>
-        <h3 style="font-family: var(--font-heading); color: var(--color-white); font-size: 22px; font-weight: 500; margin: 0 0 20px;">Add Group Booking</h3>
-        <form id="group-booking-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; align-items: end; margin-bottom: 24px;">
-          <input type="text" id="group-booking-name" class="glass-input" placeholder="Guest / Group Name" required>
-          <input type="tel" id="group-booking-phone" class="glass-input" placeholder="Contact Phone" required>
-          <input type="date" id="group-booking-checkin" class="glass-input" aria-label="Group check-in date" required>
-          <input type="date" id="group-booking-checkout" class="glass-input" aria-label="Group check-out date" required>
-          <input type="text" id="group-booking-rooms" class="glass-input" placeholder="Room numbers: 111, 112" required>
-          <input type="number" id="group-booking-rate" class="glass-input" placeholder="Rate per room / night (₦)" min="0.01" step="0.01" required>
-          <input type="number" id="group-booking-discount" class="glass-input" placeholder="Discount per room (₦)" min="0" step="0.01" value="0">
-          <select id="group-booking-room-type" class="glass-input" required>
-            <option value="" disabled selected>Room Type</option>
-            <option value="Economy">Economy</option><option value="Standard">Standard</option>
-            <option value="Deluxe">Deluxe</option><option value="Executive">Executive</option>
-            <option value="Double Bed Deluxe">Double Bed Deluxe</option>
-          </select>
-          <textarea id="group-booking-notes" class="glass-input" placeholder="Timing / date notes"></textarea>
-          <button type="submit" class="btn-solid">Save Group Booking</button>
-        </form>
-        <div style="overflow-x: auto;">
-          <table>
-            <thead><tr><th>Guest / Group</th><th>Phone / WhatsApp</th><th>Room</th><th>Room No.</th><th>Check-in</th><th>Check-out</th><th>Discount</th><th>Total Yield</th><th>Payment Status</th><th>Stay Status</th><th>Actions</th></tr></thead>
-            <tbody id="group-bookings-table-body"></tbody>
-          </table>
-        </div>
-      </section>
     </div>
 
     <div id="panel-reservations" class="glass-panel table-container" style="display: none; padding: 24px;">
@@ -1189,6 +1196,8 @@
     let eventBookingsChannel = null;
     let allInquiries = [];
     let allBookings = [];
+    let activeBookingFilter = 'all';
+    let activeGroupBatchKey = null;
     let allEvents = [];
     function isLegacyInquiry(booking) {
       return typeof booking.message === 'string' &&
@@ -1199,6 +1208,17 @@
 
     function isGroupBooking(booking) {
       return /^\s*(?:Group Booking|Group Reservation)\s*:/i.test(String(booking.message || ''));
+    }
+
+    function getGroupBookingBatchKey(booking) {
+      return JSON.stringify([
+        String(booking.guest_name || '').trim().toLowerCase(),
+        String(booking.guest_phone || '').trim(),
+        String(booking.check_in_date || '').slice(0, 10),
+        String(booking.check_out_date || '').slice(0, 10),
+        String(booking.message || '').trim(),
+        String(booking.created_at || '').trim()
+      ]);
     }
 
     function getBookingNotes(booking) {
@@ -1228,6 +1248,19 @@
       document.querySelectorAll(panelSelector).forEach(panel => {
         panel.hidden = panel.dataset[panelDataAttribute] !== selectedValue;
       });
+    }
+
+    function setBookingFilter(filter, groupBatchKey = null) {
+      activeBookingFilter = filter;
+      activeGroupBatchKey = groupBatchKey;
+      document.querySelectorAll('[data-booking-subtab]').forEach(button => {
+        const selected = button.dataset.bookingSubtab === filter;
+        button.classList.toggle('is-active', selected);
+        button.classList.toggle('btn-solid', selected);
+        button.classList.toggle('glass-input', !selected);
+        button.setAttribute('aria-selected', String(selected));
+      });
+      renderActiveBookings();
     }
 
     function switchTab(tabName, button) {
@@ -1424,9 +1457,17 @@
     tabAnalytics.addEventListener('click', () => switchTab('analytics', tabAnalytics));
 
     document.querySelectorAll('[data-booking-subtab]').forEach(button => {
-      button.addEventListener('click', () => setAdminSubtab(
-        button, '[data-booking-subtab]', '[data-booking-panel]', 'bookingSubtab', 'bookingPanel'
-      ));
+      button.addEventListener('click', () => setBookingFilter(button.dataset.bookingSubtab));
+    });
+    document.getElementById('toggle-manual-booking-form').addEventListener('click', event => {
+      const panel = document.getElementById('manual-booking-form-panel');
+      panel.hidden = !panel.hidden;
+      event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+    document.getElementById('toggle-group-booking-form').addEventListener('click', event => {
+      const panel = document.getElementById('group-booking-form-panel');
+      panel.hidden = !panel.hidden;
+      event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
     });
     document.querySelectorAll('[data-reservation-subtab]').forEach(button => {
       button.addEventListener('click', () => setAdminSubtab(
@@ -1613,22 +1654,7 @@
       const activeBookings = allBookings.filter(booking => booking.is_reservation !== true);
       unreadCount = activeBookings.filter(booking => booking.is_read === false).length;
       updateNotificationBadge();
-      const bookingSearch = document.getElementById('booking-search');
-      const searchQuery = bookingSearch ? bookingSearch.value.toLowerCase().trim() : '';
-      const visibleBookings = searchQuery
-        ? activeBookings.filter(booking => getBookingSearchText(booking).includes(searchQuery))
-        : activeBookings;
-      const groupSearch = document.getElementById('group-booking-search').value.toLowerCase().trim();
-      renderBookings(
-        visibleBookings.filter(booking => !isGroupBooking(booking)),
-        searchQuery.length > 0
-      );
-      renderBookings(
-        visibleBookings.filter(booking => isGroupBooking(booking) &&
-          (!groupSearch || getBookingSearchText(booking).includes(groupSearch))),
-        searchQuery.length > 0 || Boolean(groupSearch),
-        document.getElementById('group-bookings-table-body')
-      );
+      renderActiveBookings();
       const reservationSearch = document.getElementById('reservation-search').value.toLowerCase().trim();
       const reservations = allBookings.filter(booking => booking.is_reservation === true);
       const visibleReservations = reservationSearch
@@ -2321,6 +2347,25 @@
       undatedBookings.forEach(booking => appendBookingRow(tbody, booking));
     }
 
+    function renderActiveBookings() {
+      const bookingQuery = document.getElementById('booking-search').value.toLowerCase().trim();
+      const groupQuery = document.getElementById('group-booking-search').value.toLowerCase().trim();
+      const activeBookings = allBookings.filter(booking => booking.is_reservation !== true);
+      const visibleBookings = activeBookings.filter(booking => {
+        const isGroup = isGroupBooking(booking);
+        if (activeBookingFilter === 'individual' && isGroup) return false;
+        if (activeBookingFilter === 'group' && !isGroup) return false;
+        if (activeGroupBatchKey && getGroupBookingBatchKey(booking) !== activeGroupBatchKey) return false;
+        if (bookingQuery && !getBookingSearchText(booking).includes(bookingQuery)) return false;
+        if (isGroup && groupQuery && !getBookingSearchText(booking).includes(groupQuery)) return false;
+        return true;
+      });
+      renderBookings(
+        visibleBookings,
+        Boolean(bookingQuery || groupQuery || activeGroupBatchKey)
+      );
+    }
+
     function getReservationDateInfo(booking) {
       return getLagosDateInfo(
         booking.reserved_at || booking.paid_at || booking.booking_date ||
@@ -2484,6 +2529,7 @@
             <td data-label="Guest Name">
               <strong style="${textStyle}">${escapeHTML(booking.guest_name || 'N/A')}</strong>
               ${isReservationPayment(booking) ? '<small class="booking-origin-badge">Reservation origin</small>' : ''}
+              ${isGroupBooking(booking) ? `<button type="button" class="booking-origin-badge group-booking-badge" data-group-booking-batch="${escapeHTML(getGroupBookingBatchKey(booking))}" aria-label="Show all rooms in this group booking">Group</button>` : ''}
               ${getBookingNotes(booking) ? `<small class="booking-note">${escapeHTML(getBookingNotes(booking))}</small>` : ''}
               ${isUnread ? '<span style="display:inline-block; width:8px; height:8px; background:var(--color-brand-orange); border-radius:50%; margin-left:6px;" title="New booking"></span>' : ''}
             </td>
@@ -2563,6 +2609,14 @@
     }
 
     function handleBookingTableClick(event) {
+      const groupBadge = event.target.closest('button[data-group-booking-batch]');
+      if (groupBadge) {
+        document.getElementById('booking-search').value = '';
+        document.getElementById('group-booking-search').value = '';
+        setBookingFilter('group', groupBadge.dataset.groupBookingBatch);
+        return;
+      }
+
       const groupToggle = event.target.closest('button[data-booking-group-toggle]');
       if (groupToggle) {
         const isExpanded = groupToggle.getAttribute('aria-expanded') === 'true';
@@ -2689,7 +2743,6 @@
     }
 
     document.getElementById('bookings-table-body').addEventListener('click', handleBookingTableClick);
-    document.getElementById('group-bookings-table-body').addEventListener('click', handleBookingTableClick);
 
     const bookingEditDialog = document.getElementById('booking-edit-dialog');
     const bookingEditForm = document.getElementById('booking-edit-form');
@@ -3655,33 +3708,9 @@
     // Real-Time Search Listener
     const searchInput = document.getElementById('booking-search');
     if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase().trim();
-        const activeBookings = allBookings.filter(booking => booking.is_reservation !== true);
-        const filtered = activeBookings.filter(booking =>
-          getBookingSearchText(booking).includes(query)
-        );
-        renderBookings(filtered.filter(booking => !isGroupBooking(booking)), Boolean(query));
-        const groupQuery = document.getElementById('group-booking-search').value.toLowerCase().trim();
-        renderBookings(
-          filtered.filter(booking => isGroupBooking(booking) &&
-            (!groupQuery || getBookingSearchText(booking).includes(groupQuery))),
-          Boolean(query || groupQuery),
-          document.getElementById('group-bookings-table-body')
-        );
-      });
+      searchInput.addEventListener('input', renderActiveBookings);
     }
-    document.getElementById('group-booking-search').addEventListener('input', () => {
-      const query = document.getElementById('group-booking-search').value.toLowerCase().trim();
-      const bookingQuery = searchInput.value.toLowerCase().trim();
-      const filtered = allBookings.filter(booking =>
-        booking.is_reservation !== true &&
-        isGroupBooking(booking) &&
-        getBookingSearchText(booking).includes(query) &&
-        getBookingSearchText(booking).includes(bookingQuery)
-      );
-      renderBookings(filtered, Boolean(query || bookingQuery), document.getElementById('group-bookings-table-body'));
-    });
+    document.getElementById('group-booking-search').addEventListener('input', renderActiveBookings);
 
     const reservationSearchInput = document.getElementById('reservation-search');
     reservationSearchInput.addEventListener('input', () => {
