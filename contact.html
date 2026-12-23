@@ -198,10 +198,14 @@
       </div>
 <!-- Right: Live Booking Engine -->
       <div id="booking-container" style="background-color: var(--color-bg-surface); padding: 48px; border: 1px solid var(--color-border); border-radius: 12px;">
-        <h3 style="font-size: 28px; color: var(--color-white); margin-bottom: 8px;">Book Your Stay</h3>
-        <p style="color: var(--color-ash-gray); margin-bottom: 24px;">Choose your dates and a room type currently marked available. Our front desk will confirm availability.</p>
+        <h3 id="booking-heading" style="font-size: 28px; color: var(--color-white); margin-bottom: 8px;">Book Your Stay</h3>
+        <p id="booking-intro" style="color: var(--color-ash-gray); margin-bottom: 24px;">Choose your dates and a room type currently marked available. Our front desk will confirm availability.</p>
         
         <form id="live-booking-form">
+          <div role="group" aria-label="Booking type" style="display: flex; gap: 12px; margin-bottom: 24px;">
+            <button type="button" class="btn-solid" data-booking-mode="booking" aria-pressed="true" style="flex: 1; padding: 12px;">Book Your Stay</button>
+            <button type="button" class="btn-solid" data-booking-mode="reservation" aria-pressed="false" style="flex: 1; padding: 12px; background: transparent; color: var(--color-bone-white); border: 1px solid var(--color-border);">Reserve for Future Dates</button>
+          </div>
           <!-- Name & Phone -->
           <div style="margin-bottom: 16px;">
             <label style="display: block; font-size: 11px; color: var(--color-ash-gray); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.1em;">Full Name</label>
@@ -211,6 +215,11 @@
           <div style="margin-bottom: 16px;">
             <label style="display: block; font-size: 11px; color: var(--color-ash-gray); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.1em;">Phone Number / WhatsApp</label>
             <input type="tel" id="guest-phone" required style="width: 100%; padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid var(--color-border); color: white; border-radius: 6px; box-sizing: border-box; outline: none;">
+          </div>
+
+          <div style="margin-bottom: 16px;">
+            <label for="guest-email" style="display: block; font-size: 11px; color: var(--color-ash-gray); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.1em;">Email (optional)</label>
+            <input type="email" id="guest-email" autocomplete="email" style="width: 100%; padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid var(--color-border); color: white; border-radius: 6px; box-sizing: border-box; outline: none;">
           </div>
 
           <!-- Dates (2 Column Grid) -->
@@ -229,9 +238,19 @@
           <div style="margin-bottom: 24px;">
             <label style="display: block; font-size: 11px; color: var(--color-ash-gray); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.1em;">Select Room</label>
             <select id="room-selection" required style="width: 100%; padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid var(--color-border); color: white; border-radius: 6px; box-sizing: border-box; outline: none;">
-              <option value="" disabled selected>Loading available rooms...</option>
+              <option value="" disabled selected>Choose your room...</option>
+              <option value="Economy Room">Economy Room — ₦30,000 / night</option>
+              <option value="Standard Room">Standard Room — ₦35,000 / night</option>
+              <option value="Deluxe Room">Deluxe Room — ₦45,000 / night</option>
+              <option value="Executive Room">Executive Room — ₦55,000 / night</option>
+              <option value="Double Bed Deluxe Room">Double Bed Deluxe Room — ₦65,000 / night</option>
             </select>
             <p id="room-message" role="status" aria-live="polite" style="color: var(--color-ash-gray); font-size: 13px;"></p>
+          </div>
+
+          <div style="margin-bottom: 24px;">
+            <label for="arrival-notes" style="display: block; font-size: 11px; color: var(--color-ash-gray); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.1em;">Arrival Time / Timing Notes (optional)</label>
+            <textarea id="arrival-notes" rows="3" maxlength="500" placeholder="Share your estimated arrival time or any timing details. Please use WAT if known." style="width: 100%; padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid var(--color-border); color: white; border-radius: 6px; box-sizing: border-box; outline: none; resize: vertical;"></textarea>
           </div>
 
           <label for="guest-policy-acknowledgment" style="display: flex; align-items: flex-start; gap: 12px; margin-bottom: 24px; cursor: pointer;">
@@ -391,8 +410,13 @@
       const bookingForm = document.getElementById('live-booking-form');
       const bookingMessage = document.getElementById('booking-message');
       const roomMessage = document.getElementById('room-message');
+      const bookingHeading = document.getElementById('booking-heading');
+      const bookingIntro = document.getElementById('booking-intro');
+      const submitBookingButton = bookingForm.querySelector('button[type="submit"]');
+      const modeButtons = [...bookingForm.querySelectorAll('[data-booking-mode]')];
       const checkIn = document.getElementById('check-in');
       const checkOut = document.getElementById('check-out');
+      let bookingMode = 'booking';
       const enquiryForm = document.getElementById('enquiry-form');
       const enquiryMessage = document.getElementById('enquiry-message-status');
       const requestedRoom = new URLSearchParams(window.location.search).get('room');
@@ -403,26 +427,75 @@
           'Hello, I would like to enquire about booking the Event Space. Please contact me about availability, pricing, and event requirements.';
       }
 
-      function formatLocalDate(date) {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
+      function getWATDate(date = new Date()) {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Africa/Lagos',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).formatToParts(date);
+        const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+        return `${values.year}-${values.month}-${values.day}`;
       }
 
-      const today = new Date();
-      checkIn.min = formatLocalDate(today);
+      function getWATTimestamp(date = new Date()) {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Africa/Lagos',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23'
+        }).formatToParts(date);
+        const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+        return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}:${values.second}+01:00`;
+      }
+
+      function updateRoomOptionsForMode() {
+        roomSelect.querySelectorAll('option').forEach(option => {
+          if (option.dataset.currentAvailable !== undefined) {
+            option.disabled = bookingMode === 'booking' && option.dataset.currentAvailable !== 'true';
+          }
+        });
+      }
+
+      function setBookingMode(mode) {
+        bookingMode = mode;
+        const isReservation = mode === 'reservation';
+        modeButtons.forEach(button => {
+          const selected = button.dataset.bookingMode === mode;
+          button.setAttribute('aria-pressed', String(selected));
+          button.style.background = selected ? 'var(--color-brand-orange)' : 'transparent';
+          button.style.color = selected ? '#000' : 'var(--color-bone-white)';
+          button.style.border = selected ? 'none' : '1px solid var(--color-border)';
+        });
+        bookingHeading.textContent = isReservation ? 'Reserve for Future Dates' : 'Book Your Stay';
+        bookingIntro.textContent = isReservation
+          ? 'Request a room for future dates. The front desk will confirm availability and payment; this request will appear in the Reservations dashboard.'
+          : 'Choose your dates and a room type currently marked available. Our front desk will confirm availability.';
+        submitBookingButton.textContent = isReservation ? 'Submit Reservation Request' : 'Secure Booking';
+        const minimumCheckInDate = new Date(`${getWATDate()}T00:00:00Z`);
+        if (isReservation) minimumCheckInDate.setUTCDate(minimumCheckInDate.getUTCDate() + 1);
+        checkIn.min = minimumCheckInDate.toISOString().slice(0, 10);
+        updateRoomOptionsForMode();
+      }
+
+      checkIn.min = getWATDate();
+      modeButtons.forEach(button => {
+        button.addEventListener('click', () => setBookingMode(button.dataset.bookingMode));
+      });
 
       checkIn.addEventListener('change', () => {
-        const nextDay = new Date(`${checkIn.value}T00:00:00`);
-        nextDay.setDate(nextDay.getDate() + 1);
-        checkOut.min = formatLocalDate(nextDay);
+        const nextDay = new Date(`${checkIn.value}T00:00:00Z`);
+        nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+        checkOut.min = nextDay.toISOString().slice(0, 10);
         if (checkOut.value && checkOut.value <= checkIn.value) checkOut.value = '';
       });
 
       async function loadAvailableRooms() {
         roomMessage.textContent = '';
-        roomSelect.innerHTML = '<option value="" disabled selected>Loading available rooms...</option>';
         try {
           const { data, error } = await _supabase
             .from('rooms')
@@ -432,7 +505,8 @@
           if (error) throw error;
 
           if (data && data.length > 0) {
-            roomSelect.innerHTML = '<option value="" disabled selected>Choose your room...</option>';
+            const placeholder = roomSelect.options[0];
+            roomSelect.replaceChildren(placeholder);
             const uniqueRoomTypes = [...new Map(data.map(room => [room.room_type, room])).values()];
             const availableRoomTypes = new Set(
               data
@@ -445,9 +519,10 @@
               option.value = room.room_type;
               const isAvailable = availableRoomTypes.has(room.room_type);
               option.textContent = `${room.room_type} — ₦${room.price_per_night} / night${isAvailable ? '' : ' - (Sold Out)'}`;
-              option.disabled = !isAvailable;
+              option.dataset.currentAvailable = String(isAvailable);
               roomSelect.appendChild(option);
             });
+            updateRoomOptionsForMode();
 
             if (requestedRoom) {
               const normalizeRoomType = value => value.toLowerCase().replace(/\s*room$/, '').trim();
@@ -462,12 +537,11 @@
               }
             }
           } else {
-            roomSelect.innerHTML = '<option value="" disabled selected>No rooms currently available</option>';
+            roomMessage.textContent = 'Live room availability is unavailable. You can still submit a request for front desk confirmation.';
           }
         } catch (error) {
           console.error('Error fetching rooms:', error);
-          roomSelect.innerHTML = '<option value="" disabled selected>Room list unavailable</option>';
-          roomMessage.textContent = `Unable to load rooms: ${error.message || error}`;
+          roomMessage.textContent = `Unable to load live room availability: ${error.message || error}. You can still submit a request for front desk confirmation.`;
         }
       }
 
@@ -476,34 +550,65 @@
       bookingForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         bookingMessage.textContent = '';
-        const submitBtn = bookingForm.querySelector('button[type="submit"]');
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Processing...';
+        submitBookingButton.disabled = true;
+        submitBookingButton.textContent = 'Processing...';
 
         try {
+          const isReservation = bookingMode === 'reservation';
+          if (checkOut.value <= checkIn.value) {
+            throw new Error('Choose a check-out date after check-in.');
+          }
+          if (isReservation && checkIn.value <= getWATDate()) {
+            throw new Error('Choose a future check-in date for an advance reservation.');
+          }
+          if (!roomSelect.value) {
+            throw new Error('Choose a room type before submitting.');
+          }
+
+          const guestEmail = document.getElementById('guest-email').value.trim();
+          const arrivalNotes = document.getElementById('arrival-notes').value.trim();
+          const additionalNotes = [
+            guestEmail ? `Email: ${guestEmail}` : '',
+            arrivalNotes ? `Arrival/timing: ${arrivalNotes}` : ''
+          ].filter(Boolean).join(' | ');
+          const reservedAt = isReservation ? getWATTimestamp() : null;
           const formData = {
             guest_name: document.getElementById('guest-name').value.trim(),
             guest_phone: document.getElementById('guest-phone').value.trim(),
             check_in_date: checkIn.value,
             check_out_date: checkOut.value,
-            message: `Requested Room: ${roomSelect.value} | Guest acknowledged the no-smoking penalty and guest damage policies.`,
+            message: [
+              `Requested Room: ${roomSelect.value}`,
+              'Guest acknowledged the no-smoking penalty and guest damage policies.',
+              additionalNotes ? `Notes: ${additionalNotes}` : ''
+            ].filter(Boolean).join(' | '),
             payment_status: 'Pending',
-            booking_status: 'Active'
+            booking_status: 'Active',
+            ...(isReservation
+              ? {
+                  is_reservation: true,
+                  stay_status: 'Reserved',
+                  reserved_at: reservedAt,
+                  is_read: false
+                }
+              : {})
           };
 
           const { error } = await _supabase.from('bookings').insert([formData]);
           if (error) throw error;
           const formContainer = bookingForm.parentElement;
           const whatsappMessage = encodeURIComponent(
-            `Hello! I just submitted a room booking request online for ${formData.guest_name}, ` +
+            `Hello! I just submitted a ${isReservation ? 'future reservation' : 'room booking'} request online for ${formData.guest_name}, ` +
             `${formData.check_in_date} to ${formData.check_out_date} (${roomSelect.value}). ` +
+            `${guestEmail ? `Email: ${guestEmail}. ` : ''}` +
+            `${arrivalNotes ? `Arrival/timing notes: ${arrivalNotes}. ` : ''}` +
             'I acknowledge the ₦50,000 no-smoking penalty and agree to the guest damage policies. ' +
             'Please confirm availability and the amount due.'
           );
           formContainer.innerHTML = `
             <div style="text-align: center; padding: 32px; background: rgba(16, 185, 129, 0.05); border: 1px solid var(--color-brand-orange); border-radius: 12px;">
-              <h3 style="font-family: var(--font-heading); color: var(--color-white); margin-bottom: 16px; font-size: 24px;">Booking Received!</h3>
-              <p style="color: var(--color-ash-gray); margin-bottom: 24px;">Your reservation request is <strong>Pending</strong> front desk confirmation. Please confirm availability and the amount due before making a transfer.</p>
+              <h3 style="font-family: var(--font-heading); color: var(--color-white); margin-bottom: 16px; font-size: 24px;">${isReservation ? 'Reservation Request Received!' : 'Booking Received!'}</h3>
+              <p style="color: var(--color-ash-gray); margin-bottom: 24px;">${isReservation ? 'Your request has been recorded as <strong>Reserved</strong> and sent to our Reservations dashboard. The front desk will confirm availability and payment details.' : 'Your booking request is <strong>Pending</strong> front desk confirmation. Please confirm availability and the amount due before making a transfer.'}</p>
 
               <div style="background: var(--color-bg-surface); padding: 20px; border-radius: 8px; margin-bottom: 24px; text-align: left; display: inline-block; border: 1px solid rgba(255,255,255,0.1);">
                 <p style="margin: 4px 0; color: var(--color-ash-gray);">Bank: <strong style="color: var(--color-white);">Moniepoint Bank</strong></p>
@@ -521,8 +626,10 @@
           bookingMessage.textContent = `Unable to submit your booking: ${error.message || error}`;
         } finally {
           if (bookingForm.isConnected) {
-            submitBtn.textContent = 'Secure Booking';
-            submitBtn.disabled = false;
+            submitBookingButton.textContent = bookingMode === 'reservation'
+              ? 'Submit Reservation Request'
+              : 'Secure Booking';
+            submitBookingButton.disabled = false;
           }
         }
       });

@@ -1610,9 +1610,7 @@
       }
 
       allBookings = (data || []).filter(booking => !isLegacyInquiry(booking));
-      const activeBookings = allBookings.filter(booking =>
-        booking.is_reservation !== true || isReservationDueToday(booking)
-      );
+      const activeBookings = allBookings.filter(booking => booking.is_reservation !== true);
       unreadCount = activeBookings.filter(booking => booking.is_read === false).length;
       updateNotificationBadge();
       const bookingSearch = document.getElementById('booking-search');
@@ -3659,9 +3657,7 @@
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase().trim();
-        const activeBookings = allBookings.filter(booking =>
-          booking.is_reservation !== true || isReservationDueToday(booking)
-        );
+        const activeBookings = allBookings.filter(booking => booking.is_reservation !== true);
         const filtered = activeBookings.filter(booking =>
           getBookingSearchText(booking).includes(query)
         );
@@ -3679,7 +3675,7 @@
       const query = document.getElementById('group-booking-search').value.toLowerCase().trim();
       const bookingQuery = searchInput.value.toLowerCase().trim();
       const filtered = allBookings.filter(booking =>
-        (booking.is_reservation !== true || isReservationDueToday(booking)) &&
+        booking.is_reservation !== true &&
         isGroupBooking(booking) &&
         getBookingSearchText(booking).includes(query) &&
         getBookingSearchText(booking).includes(bookingQuery)
