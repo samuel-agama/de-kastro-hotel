@@ -1744,6 +1744,7 @@
     function getLagosDateInfo(value) {
       if (value === null || value === undefined || value === '') return null;
       let date;
+      let isCalendarDate = false;
       try {
         if (value instanceof Date) {
           date = value;
@@ -1752,6 +1753,7 @@
           const dateOnly = valueText.match(/^(\d{4})-(\d{2})-(\d{2})$/);
           const displayDate = valueText.match(/^(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})$/);
           if (dateOnly) {
+            isCalendarDate = true;
             date = new Date(Date.UTC(
               Number(dateOnly[1]),
               Number(dateOnly[2]) - 1,
@@ -1759,6 +1761,7 @@
               12
             ));
           } else if (displayDate) {
+            isCalendarDate = true;
             const month = [
               'january', 'february', 'march', 'april', 'may', 'june',
               'july', 'august', 'september', 'october', 'november', 'december'
@@ -1778,6 +1781,9 @@
         return null;
       }
       if (Number.isNaN(date.getTime())) return null;
+
+      // The hotel's accounting day runs from noon WAT to noon WAT; keep date-only stay dates as entered.
+      if (!isCalendarDate) date = new Date(date.getTime() - 12 * 60 * 60 * 1000);
 
       const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Africa/Lagos',

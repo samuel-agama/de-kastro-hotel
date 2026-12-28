@@ -453,6 +453,12 @@
         return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}:${values.second}+01:00`;
       }
 
+      function isValidWATDate(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const date = new Date(`${value}T00:00:00Z`);
+        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+      }
+
       function updateRoomOptionsForMode() {
         roomSelect.querySelectorAll('option').forEach(option => {
           if (option.dataset.currentAvailable !== undefined) {
@@ -555,11 +561,18 @@
 
         try {
           const isReservation = bookingMode === 'reservation';
-          if (checkOut.value <= checkIn.value) {
-            throw new Error('Choose a check-out date after check-in.');
+          const today = getWATDate();
+          if (!isValidWATDate(checkIn.value) || !isValidWATDate(checkOut.value)) {
+            throw new Error('Choose valid check-in and check-out dates using the hotel local WAT calendar.');
           }
-          if (isReservation && checkIn.value <= getWATDate()) {
-            throw new Error('Choose a future check-in date for an advance reservation.');
+          if (!isReservation && checkIn.value < today) {
+            throw new Error('Choose today or a future check-in date using the hotel WAT date.');
+          }
+          if (checkOut.value <= checkIn.value) {
+            throw new Error('Choose a check-out date at least one night after check-in.');
+          }
+          if (isReservation && checkIn.value <= today) {
+            throw new Error('Choose a future check-in date for an advance reservation using the hotel WAT date.');
           }
           if (!roomSelect.value) {
             throw new Error('Choose a room type before submitting.');
@@ -571,7 +584,7 @@
             guestEmail ? `Email: ${guestEmail}` : '',
             arrivalNotes ? `Arrival/timing: ${arrivalNotes}` : ''
           ].filter(Boolean).join(' | ');
-          const reservedAt = isReservation ? getWATTimestamp() : null;
+          const reservedAt = getWATTimestamp();
           const formData = {
             guest_name: document.getElementById('guest-name').value.trim(),
             guest_phone: document.getElementById('guest-phone').value.trim(),
@@ -584,18 +597,20 @@
             ].filter(Boolean).join(' | '),
             payment_status: 'Pending',
             booking_status: 'Active',
-            ...(isReservation
-              ? {
-                  is_reservation: true,
-                  stay_status: 'Reserved',
-                  reserved_at: reservedAt,
-                  is_read: false
-                }
-              : {})
+            is_reservation: true,
+            stay_status: 'Reserved',
+            reserved_at: reservedAt,
+            is_read: false
           };
 
           const { error } = await _supabase.from('bookings').insert([formData]);
-          if (error) throw error;
+          if (error) {
+            const details = error.message || String(error);
+            if (error.code === '42501' || /row.level security|permission denied/i.test(details)) {
+              throw new Error(`The booking request was blocked by the database public insert policy. Please contact the front desk to place the reservation and share this detail: ${details}`);
+            }
+            throw new Error(`The booking request could not be saved. Please check the dates and try again, or contact the front desk with this detail: ${details}`);
+          }
           const formContainer = bookingForm.parentElement;
           const whatsappMessage = encodeURIComponent(
             `Hello! I just submitted a ${isReservation ? 'future reservation' : 'room booking'} request online for ${formData.guest_name}, ` +
@@ -608,7 +623,7 @@
           formContainer.innerHTML = `
             <div style="text-align: center; padding: 32px; background: rgba(16, 185, 129, 0.05); border: 1px solid var(--color-brand-orange); border-radius: 12px;">
               <h3 style="font-family: var(--font-heading); color: var(--color-white); margin-bottom: 16px; font-size: 24px;">${isReservation ? 'Reservation Request Received!' : 'Booking Received!'}</h3>
-              <p style="color: var(--color-ash-gray); margin-bottom: 24px;">${isReservation ? 'Your request has been recorded as <strong>Reserved</strong> and sent to our Reservations dashboard. The front desk will confirm availability and payment details.' : 'Your booking request is <strong>Pending</strong> front desk confirmation. Please confirm availability and the amount due before making a transfer.'}</p>
+              <p style="color: var(--color-ash-gray); margin-bottom: 24px;">Your request has been recorded as <strong>Reserved</strong> and sent to our Reservations dashboard. The front desk will confirm availability and payment details before any transfer.</p>
 
               <div style="background: var(--color-bg-surface); padding: 20px; border-radius: 8px; margin-bottom: 24px; text-align: left; display: inline-block; border: 1px solid rgba(255,255,255,0.1);">
                 <p style="margin: 4px 0; color: var(--color-ash-gray);">Bank: <strong style="color: var(--color-white);">Moniepoint Bank</strong></p>
