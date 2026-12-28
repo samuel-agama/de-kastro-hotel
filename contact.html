@@ -597,10 +597,10 @@
             ].filter(Boolean).join(' | '),
             payment_status: 'Pending',
             booking_status: 'Active',
-            is_reservation: true,
-            stay_status: 'Reserved',
-            reserved_at: reservedAt,
-            is_read: false
+            is_reservation: isReservation,
+            stay_status: isReservation ? 'Reserved' : 'Upcoming',
+            is_read: false,
+            ...(isReservation ? { reserved_at: reservedAt } : {})
           };
 
           const { error } = await _supabase.from('bookings').insert([formData]);
@@ -623,7 +623,9 @@
           formContainer.innerHTML = `
             <div style="text-align: center; padding: 32px; background: rgba(16, 185, 129, 0.05); border: 1px solid var(--color-brand-orange); border-radius: 12px;">
               <h3 style="font-family: var(--font-heading); color: var(--color-white); margin-bottom: 16px; font-size: 24px;">${isReservation ? 'Reservation Request Received!' : 'Booking Received!'}</h3>
-              <p style="color: var(--color-ash-gray); margin-bottom: 24px;">Your request has been recorded as <strong>Reserved</strong> and sent to our Reservations dashboard. The front desk will confirm availability and payment details before any transfer.</p>
+              <p style="color: var(--color-ash-gray); margin-bottom: 24px;">${isReservation
+                ? 'Your request has been recorded as <strong>Reserved</strong> and sent to our Reservations dashboard.'
+                : 'Your current stay request has been sent to the front desk and <strong>Active Bookings</strong>.'} The front desk will confirm availability and payment details before any transfer.</p>
 
               <div style="background: var(--color-bg-surface); padding: 20px; border-radius: 8px; margin-bottom: 24px; text-align: left; display: inline-block; border: 1px solid rgba(255,255,255,0.1);">
                 <p style="margin: 4px 0; color: var(--color-ash-gray);">Bank: <strong style="color: var(--color-white);">Moniepoint Bank</strong></p>
