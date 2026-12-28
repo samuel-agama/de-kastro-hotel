@@ -1650,7 +1650,53 @@
         return false;
       }
 
-      allBookings = (data || []).filter(booking => !isLegacyInquiry(booking));
+      const fetchedBookings = (data || []).filter(booking => !isLegacyInquiry(booking));
+      const todayKey = getLagosDateInfo(new Date()).key;
+      const misclassifiedActiveStays = fetchedBookings.filter(booking => {
+        if (booking.is_reservation !== true) return false;
+        const checkInDate = String(booking.check_in_date || '').slice(0, 10);
+        if (!checkInDate || checkInDate > todayKey) return false;
+        return ![booking.booking_status, booking.stay_status]
+          .map(status => String(status || '').trim().toLowerCase())
+          .some(status => ['cancelled', 'canceled'].includes(status));
+      });
+
+      if (misclassifiedActiveStays.length > 0) {
+        const reconciliationResults = await Promise.all(misclassifiedActiveStays.map(async booking => {
+          const stayStatus = String(booking.stay_status || '').trim();
+          const activeStayStatus = ['Checked-In', 'Checked-Out'].includes(stayStatus)
+            ? stayStatus
+            : 'Upcoming';
+          const { error: reconciliationError } = await _supabase
+            .from('bookings')
+            .update({
+              is_reservation: false,
+              stay_status: activeStayStatus
+            })
+            .eq('id', booking.id)
+            .eq('is_reservation', true);
+
+          if (reconciliationError) {
+            console.error(`Unable to move booking ${booking.id} from Reservations to Active Bookings:`, reconciliationError);
+            return null;
+          }
+          return {
+            ...booking,
+            is_reservation: false,
+            stay_status: activeStayStatus
+          };
+        }));
+
+        const reconciledById = new Map(
+          reconciliationResults.filter(Boolean).map(booking => [String(booking.id), booking])
+        );
+        for (const booking of fetchedBookings) {
+          const reconciled = reconciledById.get(String(booking.id));
+          if (reconciled) Object.assign(booking, reconciled);
+        }
+      }
+
+      allBookings = fetchedBookings;
       const activeBookings = allBookings.filter(booking => booking.is_reservation !== true);
       unreadCount = activeBookings.filter(booking => booking.is_read === false).length;
       updateNotificationBadge();
