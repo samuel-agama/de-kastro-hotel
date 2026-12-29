@@ -2033,8 +2033,6 @@
           paymentDate.key <= range.end);
         const checkInDateInRange = Boolean(checkInDate && checkInDate.key >= range.start &&
           checkInDate.key <= range.end);
-        const actualCheckInDateInRange = Boolean(actualCheckInDate &&
-          actualCheckInDate.key >= range.start && actualCheckInDate.key <= range.end);
         const checkedInStatus = ['checked-in', 'checked-out'].includes(
           normalizePaymentStatus(booking.stay_status)
         );
@@ -2044,20 +2042,21 @@
         const isReservation = isReservationPaymentOrigin &&
           booking.is_reservation === true && !checkedInByReportDate;
         const isNewReservationPayment = isReservationPaymentOrigin &&
-          isPaidStatus(booking.payment_status) && paymentDateInRange;
-        const isPreviousReservationPayment = isReservation &&
-          isPaidStatus(booking.payment_status) && paymentDate && paymentDate.key < range.start;
+          isReservation && isPaidStatus(booking.payment_status) && paymentDateInRange;
+        const isPreviousReservationPayment = isReservation && !isNewReservationPayment;
+        const realizedStayDate = actualCheckInDate || (checkedInStatus ? checkInDate : null);
+        const isRealizedRoomRevenue = !isReservation &&
+          Boolean(realizedStayDate && realizedStayDate.key <= range.end);
+        const isRealizedRoomRevenueInRange = isRealizedRoomRevenue &&
+          (realizedStayDate.key >= range.start || paymentDateInRange);
         const carriedReservation = isReservation && checkInDateInRange &&
-          !paymentDateInRange && !isPreviousReservationPayment;
-        const isCheckInReportDate = actualCheckInDateInRange &&
-          !paymentDateInRange && !isPreviousReservationPayment && !carriedReservation;
+          !paymentDateInRange && !isPaidStatus(booking.payment_status);
         return {
-          date: paymentDateInRange || isPreviousReservationPayment
+          date: paymentDateInRange
             ? paymentDate
             : carriedReservation ? checkInDate
-              : actualCheckInDateInRange ? actualCheckInDate : null,
-          isScheduledCheckIn: carriedReservation,
-          isCheckInReportDate,
+              : isPreviousReservationPayment ? paymentDate
+              : isRealizedRoomRevenueInRange ? realizedStayDate : null,
           reportCheckInDate: isReservation ? null : actualCheckInDate || checkInDate,
           bookedDate: getLagosDateInfo(booking.reserved_at) ||
             getLagosDateInfo(booking.booking_date) ||
@@ -2068,11 +2067,17 @@
           isReservationPaymentOrigin,
           isNewReservationPayment,
           isPaidInRange: isPaidStatus(booking.payment_status) && paymentDateInRange,
+          isPaidReservationPayment: isReservation && isPaidStatus(booking.payment_status),
+          isRealizedRoomRevenue,
+          isRealizedRoomRevenueInRange,
+          isPaidRoomRevenue: isPaidStatus(booking.payment_status),
           isPreviousReservationPayment,
           isInOriginalDiscountScope: paymentDateInRange ||
             (isReservationPaymentOrigin && checkInDateInRange && !paymentDateInRange),
           guest: booking.guest_name || 'N/A',
           status: isReservation ? 'Reserved' : booking.payment_status || 'Pending',
+          displayStatus: isReservation ? 'Reserved' : booking.payment_status || 'Pending',
+          bookingId: booking.id,
           discountAmount: getBookingDiscountAmount(booking),
           amount: getAccountingAmount(booking, true)
         };
@@ -2085,13 +2090,86 @@
           return b.date.key.localeCompare(a.date.key);
         });
 
+      if (period === 'day') {
+        const isRenewalForSelectedDate = booking => {
+          const roomNumber = String(booking.room_number || '').trim();
+          const guestPhone = String(booking.guest_phone || '').trim();
+          const guestName = String(booking.guest_name || '').trim().toLowerCase();
+          if (!roomNumber || (!guestPhone && !guestName)) return false;
+          return bookingRows.some(previousBooking =>
+            String(previousBooking.id) !== String(booking.id) &&
+            String(previousBooking.room_number || '').trim() === roomNumber &&
+            String(previousBooking.check_out_date || '').slice(0, 10) === selectedDate &&
+            ((guestPhone &&
+              String(previousBooking.guest_phone || '').trim() === guestPhone) ||
+              (guestName &&
+                String(previousBooking.guest_name || '').trim().toLowerCase() === guestName)) &&
+            ![previousBooking.booking_status, previousBooking.stay_status]
+              .some(status => ['cancelled', 'canceled'].includes(
+                String(status || '').trim().toLowerCase()
+              ))
+          );
+        };
+        const selectedDateInfo = getLagosDateInfo(selectedDate);
+        const continuationRows = [];
+
+        bookingRows.forEach(booking => {
+          if (booking.is_reservation === true || isCancelledOrCheckedOutBooking(booking) ||
+              !isPaidStatus(booking.payment_status)) return;
+          const stayStatus = String(booking.stay_status || '').trim().toLowerCase();
+          const checkedInDate = getLagosDateInfo(booking.checked_in_at);
+          const hasStayedBySelectedDate = stayStatus === 'checked-in' ||
+            Boolean(checkedInDate && checkedInDate.key <= selectedDate);
+          if (!hasStayedBySelectedDate) return;
+          const checkInKey = String(booking.check_in_date || '').slice(0, 10);
+          const checkOutKey = String(booking.check_out_date || '').slice(0, 10);
+          const isContinuation = checkInKey < selectedDate && selectedDate < checkOutKey;
+          const isRenewal = checkInKey === selectedDate && isRenewalForSelectedDate(booking);
+          if (!isContinuation && !isRenewal) return;
+
+          const reportRow = reportRows.find(row => String(row.bookingId) === String(booking.id));
+          if (reportRow) {
+            reportRow.displayStatus = isRenewal ? 'Renewal' : 'Continuation';
+            return;
+          }
+
+          continuationRows.push({
+            date: selectedDateInfo,
+            reportCheckInDate: getLagosDateInfo(booking.check_in_date),
+            bookedDate: getLagosDateInfo(booking.created_at) ||
+              getLagosDateInfo(booking.paid_at),
+            type: getAccountingRoomType(booking),
+            isReservation: false,
+            isReservationPaymentOrigin: false,
+            isNewReservationPayment: false,
+            isPaidInRange: false,
+            isPaidReservationPayment: false,
+            isRealizedRoomRevenue: false,
+            isRealizedRoomRevenueInRange: false,
+            isPaidRoomRevenue: false,
+            isPreviousReservationPayment: false,
+            isInOriginalDiscountScope: false,
+            guest: booking.guest_name || 'N/A',
+            status: isRenewal ? 'Renewal' : 'Continuation',
+            displayStatus: isRenewal ? 'Renewal' : 'Continuation',
+            bookingId: booking.id,
+            discountAmount: 0,
+            amount: 0
+          });
+        });
+
+        reportRows.push(...continuationRows);
+      }
+
       const sumForStatus = status => accountingRows.reduce((total, row) =>
         row.isInOriginalDiscountScope &&
           normalizePaymentStatus(row.status) === normalizePaymentStatus(status)
           ? total + (row.isPaidInRange ? 0 : row.amount ?? 0)
           : total, 0);
       const sumPaidByCategory = predicate => reportRows.reduce((total, row) =>
-        row.isPaidInRange && predicate(row) ? total + (row.amount ?? 0) : total, 0);
+        row.isRealizedRoomRevenueInRange && row.isPaidRoomRevenue && predicate(row)
+          ? total + (row.amount ?? 0)
+          : total, 0);
       const newReservationPayments = reportRows.reduce((total, row) =>
         row.isNewReservationPayment ? total + (row.amount ?? 0) : total, 0);
       const totalDiscount = accountingRows.reduce((total, row) =>
@@ -2099,13 +2177,17 @@
           ? total + row.discountAmount
           : total, 0);
       const previousReservationPayments = reportRows.reduce((total, row) =>
-        row.isPreviousReservationPayment ? total + (row.amount ?? 0) : total, 0);
+        row.isPreviousReservationPayment && row.isPaidReservationPayment
+          ? total + (row.amount ?? 0)
+          : total, 0);
       const overallTotal = reportRows.reduce((total, row) =>
-        row.isPaidInRange ? total + (row.amount ?? 0) : total, 0);
+        row.isRealizedRoomRevenueInRange && row.isPaidRoomRevenue
+          ? total + (row.amount ?? 0)
+          : total, 0);
       document.getElementById('accounting-reservation-total').textContent =
         formatAccountingCurrency(newReservationPayments);
       document.getElementById('accounting-booking-total').textContent =
-        formatAccountingCurrency(sumPaidByCategory(row => !row.isReservationPaymentOrigin));
+        formatAccountingCurrency(sumPaidByCategory(row => !row.isReservation));
       document.getElementById('accounting-reservation-volume').textContent =
         formatAccountingCurrency(previousReservationPayments);
       document.getElementById('accounting-pending-total').textContent =
@@ -2151,17 +2233,18 @@
             reportRow.isNewReservationPayment
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
-          !reportRow.isReservationPaymentOrigin && reportRow.isPaidInRange
+          reportRow.isRealizedRoomRevenueInRange && reportRow.isPaidRoomRevenue
             ? formatAccountingCurrency(reportRow.amount ?? 0)
             : '—',
           formatAccountingCurrency(reportRow.discountAmount),
-          reportRow.amount === null ? 'N/A' : formatAccountingCurrency(
-            reportRow.isPaidInRange ? reportRow.amount : 0
-          )
+          reportRow.isRealizedRoomRevenueInRange && reportRow.isPaidRoomRevenue
+            ? formatAccountingCurrency(reportRow.amount ?? 0)
+            : '—'
         ].forEach((value, index) => {
           const cell = document.createElement('td');
           cell.textContent = String(value);
           if (index === 0) cell.className = 'accounting-booked-date';
+          if (index === 4) cell.textContent = reportRow.displayStatus;
           if (index >= 5) cell.style.textAlign = 'right';
           row.appendChild(cell);
         });
