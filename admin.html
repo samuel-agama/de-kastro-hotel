@@ -196,6 +196,13 @@
       font-weight: 600;
     }
 
+    .booking-continuation-label {
+      display: block;
+      margin-top: 4px;
+      color: var(--text-muted);
+      font-size: 0.72rem;
+    }
+
     .group-booking-badge {
       padding: 0;
       border: 0;
@@ -2385,6 +2392,38 @@
       const undatedBookings = [];
 
       bookings.forEach(booking => {
+        const checkInKey = String(booking.check_in_date || '').slice(0, 10);
+        const checkOutKey = String(booking.check_out_date || '').slice(0, 10);
+        const dateMatch = /^\d{4}-\d{2}-\d{2}$/;
+        const checkInDate = dateMatch.test(checkInKey) ? new Date(`${checkInKey}T00:00:00Z`) : null;
+        const checkOutDate = dateMatch.test(checkOutKey) ? new Date(`${checkOutKey}T00:00:00Z`) : null;
+        const validStayRange = checkInDate && checkOutDate &&
+          !Number.isNaN(checkInDate.getTime()) &&
+          !Number.isNaN(checkOutDate.getTime()) &&
+          checkInDate.toISOString().slice(0, 10) === checkInKey &&
+          checkOutDate.toISOString().slice(0, 10) === checkOutKey &&
+          checkOutDate > checkInDate;
+
+        if (validStayRange) {
+          const totalDays = (checkOutDate.getTime() - checkInDate.getTime()) / 86400000;
+          for (let dayNumber = 1; dayNumber <= totalDays; dayNumber++) {
+            const occupiedDate = new Date(checkInDate);
+            occupiedDate.setUTCDate(occupiedDate.getUTCDate() + dayNumber - 1);
+            const dateKey = occupiedDate.toISOString().slice(0, 10);
+            const dateInfo = getLagosDateInfo(dateKey);
+            if (!groups.has(dateInfo.key)) {
+              groups.set(dateInfo.key, { key: dateInfo.key, label: dateInfo.label, bookings: [] });
+            }
+            groups.get(dateInfo.key).bookings.push({
+              booking,
+              isContinuation: dayNumber > 1,
+              dayNumber,
+              totalDays
+            });
+          }
+          return;
+        }
+
         const dateInfo = isReservationDueToday(booking)
           ? getLagosDateInfo(booking.check_in_date)
           : getLagosDateInfo(booking.created_at) || getLagosDateInfo(booking.check_in_date);
@@ -2396,7 +2435,12 @@
         if (!groups.has(dateInfo.key)) {
           groups.set(dateInfo.key, { key: dateInfo.key, label: dateInfo.label, bookings: [] });
         }
-        groups.get(dateInfo.key).bookings.push(booking);
+        groups.get(dateInfo.key).bookings.push({
+          booking,
+          isContinuation: false,
+          dayNumber: 1,
+          totalDays: 1
+        });
       });
 
       return {
@@ -2421,14 +2465,17 @@
         const statusCounts = [
           {
             label: 'Upcoming',
-            count: group.bookings.filter(booking =>
-              (booking.stay_status || 'Upcoming') === 'Upcoming'
+            count: group.bookings.filter(entry =>
+              !entry.isContinuation &&
+              (entry.booking.stay_status || 'Upcoming') === 'Upcoming'
             ).length,
             className: 'upcoming'
           },
           {
             label: 'Checked-In',
-            count: group.bookings.filter(booking => booking.stay_status === 'Checked-In').length,
+            count: group.bookings.filter(entry =>
+              !entry.isContinuation && entry.booking.stay_status === 'Checked-In'
+            ).length,
             className: 'checked-in'
           }
         ];
@@ -2474,8 +2521,8 @@
         headingCell.appendChild(toggle);
         heading.appendChild(headingCell);
         tbody.appendChild(heading);
-        group.bookings.forEach(booking => {
-          appendBookingRow(tbody, booking, group.key);
+        group.bookings.forEach(entry => {
+          appendBookingRow(tbody, entry.booking, group.key, entry);
           tbody.lastElementChild.hidden = !isExpanded;
         });
       });
@@ -2643,7 +2690,7 @@
       `);
     }
 
-    function appendBookingRow(tbody, booking, dateGroupKey = null) {
+    function appendBookingRow(tbody, booking, dateGroupKey = null, stayDay = null) {
         const totalYield = getBookingTotalYield(booking);
         const discountAmount = getBookingDiscountAmount(booking);
         const isUnread = booking.is_read === false;
@@ -2658,6 +2705,10 @@
         const isCheckedOut = booking.stay_status === 'Checked-Out';
         const textStyle = isCheckedOut ? 'text-decoration: line-through; color: var(--text-muted);' : '';
         const checkInDue = isReservationDueToday(booking);
+        const actionMenuId = `booking-actions-menu-${booking.id}-${dateGroupKey || 'undated'}`;
+        const continuationLabel = stayDay?.isContinuation
+          ? `<small class="booking-continuation-label">Continuation · Day ${stayDay.dayNumber} of ${stayDay.totalDays}</small>`
+          : '';
 
         tbody.insertAdjacentHTML('beforeend', `
           <tr class="${isUnread ? 'unread-booking ' : ''}${checkInDue ? 'booking-checkin-due' : ''}" ${dateGroupKey ? `data-booking-date-group="${escapeHTML(dateGroupKey)}"` : ''} style="${isCheckedOut ? 'opacity: 0.5;' : ''}">
@@ -2665,6 +2716,7 @@
               <strong style="${textStyle}">${escapeHTML(booking.guest_name || 'N/A')}</strong>
               ${isReservationPayment(booking) ? '<small class="booking-origin-badge">Reservation origin</small>' : ''}
               ${isGroupBooking(booking) ? `<button type="button" class="booking-origin-badge group-booking-badge" data-group-booking-batch="${escapeHTML(getGroupBookingBatchKey(booking))}" aria-label="Show all rooms in this group booking">Group</button>` : ''}
+              ${continuationLabel}
               ${getBookingNotes(booking) ? `<small class="booking-note">${escapeHTML(getBookingNotes(booking))}</small>` : ''}
               ${isUnread ? '<span style="display:inline-block; width:8px; height:8px; background:var(--color-brand-orange); border-radius:50%; margin-left:6px;" title="New booking"></span>' : ''}
             </td>
@@ -2701,8 +2753,8 @@
             </td>
             <td data-label="Stay Status"><strong style="color: var(--text-high);">${escapeHTML(stayStatus)}</strong></td>
             <td data-label="Actions" class="booking-actions-cell">
-              <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="booking-actions-menu-${escapeHTML(booking.id)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
-              <div id="booking-actions-menu-${escapeHTML(booking.id)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
+              <button class="action-btn booking-actions-trigger" type="button" data-booking-actions-trigger aria-expanded="false" aria-controls="${escapeHTML(actionMenuId)}" aria-label="Open actions for ${escapeHTML(booking.guest_name || 'booking')}">•••</button>
+              <div id="${escapeHTML(actionMenuId)}" class="booking-actions-menu" role="group" aria-label="Booking actions" hidden>
                 <button class="action-btn" type="button" data-booking-edit-id="${escapeHTML(booking.id)}">Edit Booking</button>
                 <button class="action-btn" type="button" data-booking-payment-id="${escapeHTML(booking.id)}" data-payment-status="${escapeHTML(actualPaymentStatus)}" data-room-type="${escapeHTML(roomType)}">${isPaid ? 'Unpay / Mark Pending' : 'Pay / Record Payment'}</button>
                 ${!isReservationPayment(booking) ? `<button class="action-btn" type="button" data-booking-reserve-id="${escapeHTML(booking.id)}">Pay / Reserve with Actual Date</button>` : ''}
