@@ -1759,20 +1759,24 @@
     }
 
     function getBookingGrossAmount(booking) {
+      let zeroStoredAmount = false;
       for (const value of [booking.total_yield, booking.amount]) {
         const amount = parseAccountingAmount(value);
-        if (amount !== null) return amount;
+        if (amount > 0) return amount;
+        if (amount === 0) zeroStoredAmount = true;
       }
 
       const paymentAmount = parseAccountingAmount(booking.payment_amount);
-      if (booking.is_reservation === true && paymentAmount !== null) {
+      const discountAmount = getBookingDiscountAmount(booking);
+      if (booking.is_reservation === true && paymentAmount !== null &&
+          (paymentAmount > 0 || discountAmount === 0)) {
         const nights = getBookingNightCount(booking);
-        return nights === null ? null : Number((paymentAmount * nights).toFixed(2));
+        return Number((paymentAmount * (nights ?? 1)).toFixed(2));
       }
 
       if (paymentAmount !== null && paymentAmount > 0) {
         const nights = getBookingNightCount(booking);
-        return nights === null ? null : Number((paymentAmount * nights).toFixed(2));
+        return Number((paymentAmount * (nights ?? 1)).toFixed(2));
       }
 
       const roomType = String(booking.room_type || getBookingRoomType(booking) || '')
@@ -1782,10 +1786,10 @@
         .replace(/\s*room$/, '')
         .replace(/\s+/g, ' ');
       const nightlyRate = officialRoomRates[roomType];
-      if (!nightlyRate) return null;
+      if (!nightlyRate) return zeroStoredAmount ? 0 : null;
 
-      const nights = getBookingNightCount(booking);
-      return nights === null ? null : Number((nightlyRate * nights).toFixed(2));
+      const nights = getBookingNightCount(booking) ?? 1;
+      return Number((nightlyRate * nights).toFixed(2));
     }
 
     function getBookingTotalYield(booking) {
@@ -2045,17 +2049,23 @@
         );
         const checkedInByReportDate = actualCheckInDate
           ? actualCheckInDate.key <= range.end
-          : checkedInStatus;
-        const isReservation = isReservationPaymentOrigin &&
-          booking.is_reservation === true && !checkedInByReportDate;
+          : checkedInStatus && (!checkInDate || checkInDate.key <= range.end);
+        const isReservation = isReservationPaymentOrigin && !checkedInByReportDate;
         const isNewReservationPayment = isReservationPaymentOrigin &&
           isReservation && isPaidStatus(booking.payment_status) && paymentDateInRange;
-        const isPreviousReservationPayment = isReservation && !isNewReservationPayment;
+        const isPreviousReservationPayment = isReservation && isPaidStatus(booking.payment_status) &&
+          !isNewReservationPayment;
         const realizedStayDate = actualCheckInDate || (checkedInStatus ? checkInDate : null);
         const isRealizedRoomRevenue = !isReservation &&
           Boolean(realizedStayDate && realizedStayDate.key <= range.end);
         const isRealizedRoomRevenueInRange = isRealizedRoomRevenue &&
           (realizedStayDate.key >= range.start || paymentDateInRange);
+        const grossAmount = getBookingGrossAmount(booking);
+        const netYield = grossAmount === null
+          ? null
+          : Math.max(0, Number((grossAmount - getBookingDiscountAmount(booking)).toFixed(2)));
+        const isRoomSalesInRange = !isReservation && isPaidStatus(booking.payment_status) &&
+          grossAmount !== null && (paymentDateInRange || isRealizedRoomRevenueInRange);
         const carriedReservation = isReservation && checkInDateInRange &&
           !paymentDateInRange && !isPaidStatus(booking.payment_status);
         return {
@@ -2077,16 +2087,19 @@
           isPaidReservationPayment: isReservation && isPaidStatus(booking.payment_status),
           isRealizedRoomRevenue,
           isRealizedRoomRevenueInRange,
-          isPaidRoomRevenue: isPaidStatus(booking.payment_status),
+          isRoomSalesInRange,
           isPreviousReservationPayment,
           isInOriginalDiscountScope: paymentDateInRange ||
             (isReservationPaymentOrigin && checkInDateInRange && !paymentDateInRange),
+          isRoomSalesDiscountScope: isRoomSalesInRange,
           guest: booking.guest_name || 'N/A',
           status: isReservation ? 'Reserved' : booking.payment_status || 'Pending',
           displayStatus: isReservation ? 'Reserved' : booking.payment_status || 'Pending',
           bookingId: booking.id,
           discountAmount: getBookingDiscountAmount(booking),
-          amount: getAccountingAmount(booking, true)
+          amount: netYield,
+          grossAmount,
+          netYield
         };
       });
       const reportRows = accountingRows
@@ -2121,13 +2134,11 @@
         const continuationRows = [];
 
         bookingRows.forEach(booking => {
-          if (booking.is_reservation === true || isCancelledOrCheckedOutBooking(booking) ||
-              !isPaidStatus(booking.payment_status)) return;
-          const stayStatus = String(booking.stay_status || '').trim().toLowerCase();
-          const checkedInDate = getLagosDateInfo(booking.checked_in_at);
-          const hasStayedBySelectedDate = stayStatus === 'checked-in' ||
-            Boolean(checkedInDate && checkedInDate.key <= selectedDate);
-          if (!hasStayedBySelectedDate) return;
+          const isCancelled = [booking.booking_status, booking.stay_status]
+            .some(status => ['cancelled', 'canceled'].includes(
+              String(status || '').trim().toLowerCase()
+            ));
+          if (isCancelled || !isPaidStatus(booking.payment_status)) return;
           const checkInKey = String(booking.check_in_date || '').slice(0, 10);
           const checkOutKey = String(booking.check_out_date || '').slice(0, 10);
           const isContinuation = checkInKey < selectedDate && selectedDate < checkOutKey;
@@ -2153,15 +2164,18 @@
             isPaidReservationPayment: false,
             isRealizedRoomRevenue: false,
             isRealizedRoomRevenueInRange: false,
-            isPaidRoomRevenue: false,
+            isRoomSalesInRange: false,
             isPreviousReservationPayment: false,
             isInOriginalDiscountScope: false,
+            isRoomSalesDiscountScope: false,
             guest: booking.guest_name || 'N/A',
             status: isRenewal ? 'Renewal' : 'Continuation',
             displayStatus: isRenewal ? 'Renewal' : 'Continuation',
             bookingId: booking.id,
             discountAmount: 0,
-            amount: 0
+            amount: 0,
+            grossAmount: 0,
+            netYield: 0
           });
         });
 
@@ -2174,13 +2188,13 @@
           ? total + (row.isPaidInRange ? 0 : row.amount ?? 0)
           : total, 0);
       const sumPaidByCategory = predicate => reportRows.reduce((total, row) =>
-        row.isRealizedRoomRevenueInRange && row.isPaidRoomRevenue && predicate(row)
-          ? total + (row.amount ?? 0)
+        row.isRoomSalesInRange && predicate(row)
+          ? total + (row.grossAmount ?? 0)
           : total, 0);
       const newReservationPayments = reportRows.reduce((total, row) =>
         row.isNewReservationPayment ? total + (row.amount ?? 0) : total, 0);
       const totalDiscount = accountingRows.reduce((total, row) =>
-        row.isInOriginalDiscountScope
+        row.isRoomSalesDiscountScope
           ? total + row.discountAmount
           : total, 0);
       const previousReservationPayments = reportRows.reduce((total, row) =>
@@ -2188,8 +2202,8 @@
           ? total + (row.amount ?? 0)
           : total, 0);
       const overallTotal = reportRows.reduce((total, row) =>
-        row.isRealizedRoomRevenueInRange && row.isPaidRoomRevenue
-          ? total + (row.amount ?? 0)
+        row.isRoomSalesInRange
+          ? total + (row.netYield ?? 0)
           : total, 0);
       document.getElementById('accounting-reservation-total').textContent =
         formatAccountingCurrency(newReservationPayments);
@@ -2234,18 +2248,18 @@
           reportRow.status,
           reportRow.isReservationPaymentOrigin &&
             reportRow.isPreviousReservationPayment
-            ? formatAccountingCurrency(reportRow.amount ?? 0)
+            ? formatAccountingCurrency(reportRow.netYield ?? 0)
             : '—',
           reportRow.isReservationPaymentOrigin &&
             reportRow.isNewReservationPayment
-            ? formatAccountingCurrency(reportRow.amount ?? 0)
+            ? formatAccountingCurrency(reportRow.netYield ?? 0)
             : '—',
-          reportRow.isRealizedRoomRevenueInRange && reportRow.isPaidRoomRevenue
-            ? formatAccountingCurrency(reportRow.amount ?? 0)
+          reportRow.isRoomSalesInRange
+            ? formatAccountingCurrency(reportRow.grossAmount ?? 0)
             : '—',
           formatAccountingCurrency(reportRow.discountAmount),
-          reportRow.isRealizedRoomRevenueInRange && reportRow.isPaidRoomRevenue
-            ? formatAccountingCurrency(reportRow.amount ?? 0)
+          reportRow.isRoomSalesInRange
+            ? formatAccountingCurrency(reportRow.netYield ?? 0)
             : '—'
         ].forEach((value, index) => {
           const cell = document.createElement('td');
